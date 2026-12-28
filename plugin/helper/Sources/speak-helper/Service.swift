@@ -4,7 +4,7 @@ import SpeakCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 2
+let programVersion = 3
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -14,9 +14,13 @@ struct Message: Decodable {
         var start: Int
         var end: Int
         var pending: Bool?
+        var fallback: [Piece]?
 
         var segment: Segment {
-            Segment(id: id, text: text, start: start, end: end, pending: pending ?? false)
+            Segment(
+                id: id, text: text, start: start, end: end,
+                pending: pending ?? false, fallback: fallback?.map(\.segment)
+            )
         }
     }
 
@@ -111,7 +115,11 @@ final class Service {
         controls = Controls(
             player: player,
             shortcuts: shortcuts,
-            reply: { [unowned self] in sessions.segmentsToRead($0) },
+            reply: { [unowned self] in
+                // A new reading has not started a segment, whatever the last one ended on.
+                heard[$0] = nil
+                return sessions.segmentsToRead($0)
+            },
             alert: { [unowned self] in
                 alerts += 1
                 alert()

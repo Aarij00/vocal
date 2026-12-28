@@ -93,3 +93,21 @@ test('a socket path too long for macOS is refused', async ($, on) => {
   const answer = await $.command.run(typed('speak-check'))
   expect(answer.text).toContain('socket path is too long')
 })
+
+test('ending a session while the program is being stopped starts nothing', async ($, on) => {
+  const { state, clock, sent } = world(on)
+  await $.session.start(START)
+  await until(() => sent('/watch').length >= 1)
+  let release = () => {}
+  state.hold = new Promise<void>(resolve => (release = resolve))
+  state.running = 0
+  await clock.advance(25000)
+  // The session has found nothing listening and is about to start the program.
+  await until(() => state.held === 1)
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 's' } as any)
+  release()
+  await pause()
+  await clock.advance(60000)
+  await pause()
+  expect(state.runs.filter(argv => argv[1] === '--start')).toHaveLength(0)
+})

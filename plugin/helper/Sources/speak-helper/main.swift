@@ -4,7 +4,7 @@ import SpeakCore
 let usage = """
     Usage: speak-helper [--file <text file> [<second text file>]] [--mute]
            speak-helper --start|--serve --dir <folder> [--idle-exit <seconds>] [--mute]
-                        [--no-shortcuts] [--test-control]
+                        [--no-shortcuts] [--test-control] [--label]
            speak-helper --version
     """
 var files: [URL] = []
@@ -15,6 +15,7 @@ var folder: String?
 var idleLimit = 1800.0
 var takesKeys = true
 var testControl = false
+var forceLabel = false
 /// The options a background copy is started with.
 var passedOn: [String] = []
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -35,6 +36,9 @@ while !arguments.isEmpty {
     case "--test-control":
         passedOn.append("--test-control")
         testControl = true
+    case "--label":
+        passedOn.append("--label")
+        forceLabel = true
     case "--mute":
         passedOn.append("--mute")
         muted = true
@@ -92,6 +96,9 @@ let player = Player(voice: voice, output: output)
     if !muted { NSSound(named: "Funk")?.play() }
 }
 
+// The label goes with the real shortcuts. Automated runs show it only when asked.
+let label = forceLabel || (takesKeys && !testControl) ? ShortcutLabel() : nil
+
 /// The clock is only sampled while reading.
 var ticker: Timer?
 @MainActor func sampleClockWhileReading() {
@@ -130,6 +137,7 @@ if serve, let folder {
     )
     systemShortcuts?.onPress = { service.press($0) }
     service.onChange = sampleClockWhileReading
+    service.controls.onOutcome = { label?.show(LabelContent($0)) }
     do {
         server = try Server(path: RunFolder.socketPath(folder)) { service.handle($0) }
     } catch {
@@ -164,6 +172,7 @@ let controls = Controls(
     log: { print($0) }
 )
 shortcuts.onPress = { controls.handle($0, focused: focused) }
+controls.onOutcome = { label?.show(LabelContent($0)) }
 
 controls.onChange = {
     sampleClockWhileReading()

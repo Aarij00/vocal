@@ -162,6 +162,21 @@ final class Fixture {
         #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s2"])
     }
 
+    @Test func aPendingSegmentSentWithAFallbackReadsItWhenNothingComes() async throws {
+        let f = try Fixture()
+        let waiting: [String: Any] = [
+            "id": "r1", "finishedAt": 1,
+            "segments": [[
+                "id": "p0", "text": "", "start": 0, "end": 9, "pending": true,
+                "fallback": [["id": "s0", "text": "The original.", "start": 0, "end": 9]],
+            ]],
+        ]
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": waiting])
+        f.service.press(.toggle)
+        f.h.run(4)
+        #expect(f.h.voice.texts == ["The original."])
+    }
+
     @Test func anotherVersionIsRefusedAndCanStillStopTheProgram() async throws {
         let f = try Fixture()
         let hello = await f.post("/hello", ["version": programVersion + 1, "session": "a"])
@@ -191,6 +206,25 @@ final class Fixture {
         let playing = await next.answer(within: 0.3)
         #expect((playing?.body ?? changed!.body)["segmentId"] as? String == "s0")
         now.drop(); held.drop(); next.drop()
+    }
+
+    @Test func aNewReadingDoesNotNameTheSegmentTheLastOneEndedOn() async throws {
+        let f = try Fixture(testControl: true)
+        let pieces = ["s0", "s1"].map { ["id": $0, "text": first, "start": 0, "end": 1] as [String: Any] }
+        let reply: [String: Any] = ["id": "r1", "finishedAt": 1, "segments": pieces]
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": reply])
+        func segmentId() async -> String? {
+            let sessions = await f.post("/test/state")?.body["sessions"] as? [[String: Any]]
+            return sessions?.first?["segmentId"] as? String
+        }
+        f.service.press(.toggle)
+        f.h.run(2.5)
+        #expect(await segmentId() == "s1")
+        f.service.press(.stop)
+        f.service.press(.toggle)
+        #expect(await segmentId() == nil)
+        f.h.run(0.2)
+        #expect(await segmentId() == "s0")
     }
 
     @Test func aWatchHeldLongEnoughIsAnsweredAndTheSessionStays() async throws {

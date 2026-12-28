@@ -18,7 +18,7 @@ type $ = EngineInterface
  * helper/Sources/speak-helper/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 2
+export const PROGRAM = 3
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -152,6 +152,7 @@ export async function tell($: $, route: string, body: Record<string, unknown> = 
 /** Starts the program. Any number of sessions can ask at once; one copy results. */
 export async function start($: $) {
   const { run, program, options } = await locate($)
+  if (ended) return
   await $.process.run([program, '--start', '--dir', run, ...options], { timeoutMs: 20000 })
 }
 
@@ -242,7 +243,9 @@ export async function connect($: $) {
       await follow($, reading)
       failures += 1
       try {
-        if ((await installed($)) === 'ready') await start($)
+        // The session can end during any of these waits, and one that is ending
+        // must not leave a program running.
+        if ((await installed($)) === 'ready' && !ended) await start($)
       } catch {
         // Tried again after the wait.
       }
@@ -285,7 +288,7 @@ export async function replaceSegment($: $, replyId: string, originals: Segment[]
   const first = originals[0]!
   const segments = replacement.length ? replacement : [{ ...first, pending: false }]
   // Before the program has them, so that it never names a segment not yet known.
-  moved(replyId, first.id, segments)
+  moved(replyId, segments)
   // Kept current, for a program that has to be given the reply again.
   if (latest?.id === replyId) {
     const at = latest.segments.findIndex(segment => segment.id === first.id)

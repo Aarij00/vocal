@@ -2,7 +2,8 @@
 
 import { expect, test } from 'claude-code/testing'
 
-import { INSTRUCTIONS, entryReader, hardToRead, replaceable, systemPrompt, userPrompt, worthAsking } from '../hooks/rewrite'
+import { INSTRUCTIONS, entryReader, hardToRead, replaceable, systemPrompt, unannounced, userPrompt, worthAsking } from '../hooks/rewrite'
+import { sentencesFor } from '../hooks/replacements'
 import { toSegments } from '../hooks/segments'
 import { START, answered, pause, typed, until, world } from './fake'
 import { emptyReport, uploadFix } from './fixtures/samples'
@@ -27,6 +28,26 @@ test('the reply is sent as numbered parts, with code and tables as written', asy
   expect(prompt).toContain('[4] CODE\n```js\nconst a = 1\nconst b = 2\n```\n[end of 4]')
   // A heading differs from what is spoken only by its marks.
   expect(prompt).not.toContain('on screen: ## Results')
+})
+
+test('a sentence that only announces a table is left out, unless a value goes with it', async () => {
+  const segments = toSegments(TABLE)
+  const table = segments[1]!
+  const said = (text: string) =>
+    unannounced(TABLE, segments, [table], sentencesFor(table, text)).map(sentence => sentence.text)
+  const rows = 'The old plan takes a time of 2,500 ms. The new plan takes 26.'
+  expect(said(`The results table lists two plans. ${rows}`)).toEqual(said(rows))
+  expect(said(`Table of plans and times. ${rows}`)).toEqual(said(rows))
+  // It holds the only mention of a column's values, or a number.
+  expect(said('The table shows the old plan too. It takes 2,500 and the new one takes 26.')).toHaveLength(2)
+  expect(said(`The table has 2 rows. ${rows}`)).toHaveLength(3)
+  expect(said('The table lists the old plan at a time of 2,500 and the new plan at 26.')).toHaveLength(1)
+})
+
+test('neighbouring parts that are hard to hear are asked for as one', async () => {
+  const prompt = userPrompt(TRACE, toSegments(TRACE))
+  expect(prompt).toContain('Parts 2 to 4 are one thing: give them a single entry, [2-4].')
+  expect(userPrompt(TABLE, toSegments(TABLE))).not.toContain('are one thing')
 })
 
 test('a reply cannot close the part that marks it as material', async () => {
@@ -137,6 +158,30 @@ test('an ordinary sentence is never replaced, alone or inside a run', async () =
   expect(replaceable({ from: 2, to: 2, text: 'x' }, prose, parts, 0)).toBe(null)
 })
 
+test('a table answer that lost a value is dropped and reported, so the plain form is read', async ($, on) => {
+  const { state, sent } = await session($, on)
+  state.model.text = '[2] The old plan takes a time of 2,500 milliseconds, and the new plan is faster. [/]'
+  await $.turn.complete(answered(TABLE))
+  await until(() => sent('/replace').length === 1)
+  expect(sent('/replace')[0]!.body.segments).toEqual([{ ...toSegments(TABLE)[1]!, pending: false }])
+  const check = await $.command.run(typed('speak-check'))
+  expect(check.text).toContain('1 of 1 in the last reply failed (a table value was missing from the answer)')
+})
+
+test('code said with a number it does not have is dropped, and names are said as words', async ($, on) => {
+  const { state, sent } = await session($, on)
+  state.model.text = '[2] It sets a to 7. [/]'
+  await $.turn.complete(answered(CODE))
+  await until(() => sent('/replace').length === 1)
+  expect(sent('/replace')[0]!.body.segments[0].pending).toBe(false)
+  state.model.text = '[2] It sets created_at, CURRENT_DATE and `user_id` to 1 and 2. [/]'
+  await $.turn.complete(answered(CODE))
+  await until(() => sent('/replace').length === 2)
+  expect(sent('/replace')[1]!.body.segments.map((segment: any) => segment.text)).toEqual([
+    'It sets created at, current date and user id to 1 and 2.',
+  ])
+})
+
 async function session($: any, on: any) {
   const made = world(on)
   await $.session.start(START)
@@ -146,7 +191,7 @@ async function session($: any, on: any) {
 
 test('one request per reply: it is sent plain first, and the rewrites follow', async ($, on) => {
   const { state, sent } = await session($, on)
-  state.model.text = '[2] The old plan takes 2,500 milliseconds. The new one takes 26. [/]'
+  state.model.text = '[2] The old plan takes a time of 2,500 milliseconds. The new plan takes 26. [/]'
   await $.turn.complete(answered(TABLE))
   await until(() => sent('/replace').length === 1)
   expect(state.asked).toHaveLength(1)
@@ -158,8 +203,8 @@ test('one request per reply: it is sent plain first, and the rewrites follow', a
   const replaced = sent('/replace')[0]!.body
   expect(replaced.segmentId).toBe('s1')
   expect(replaced.segments.map((segment: any) => segment.text)).toEqual([
-    'The old plan takes 2,500 milliseconds.',
-    'The new one takes 26.',
+    'The old plan takes a time of 2,500 milliseconds.',
+    'The new plan takes 26.',
   ])
   const check = await $.command.run(typed('speak-check'))
   expect(check.text).toContain('Rewrites: the last one worked')

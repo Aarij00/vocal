@@ -243,6 +243,85 @@ import Testing
         #expect(h.finished == ["a"])
     }
 
+    /// A reading whose words are still arriving: one pending segment that knows
+    /// what to read without them.
+    func streamed(_ fallback: [Segment]) -> Segment {
+        Segment(id: "p0", text: "", start: 0, end: 1, pending: true, fallback: fallback)
+    }
+
+    @Test func wordsArriveASentenceAtATimeThroughReplace() {
+        h.player.start([streamed([piece("s0", plain)])], for: "a")
+        h.run(1)
+        let next = Segment(id: "p1", text: "", start: 0, end: 1, pending: true, fallback: [piece("s0", plain)])
+        #expect(h.player.replace("p0", with: [piece("h0", first), next], for: "a"))
+        // Past the first sentence, standing at the next pending segment.
+        h.run(3)
+        #expect(h.player.replace("p1", with: [piece("h1", second)], for: "a"))
+        h.run(5)
+        #expect(h.output.heard == samples(first) + samples(second))
+        #expect(h.finished == ["a"])
+        #expect(h.player.gaps.isEmpty)
+    }
+
+    @Test func withoutAWordInThreeSecondsTheOriginalIsReadSentenceBySentence() {
+        h.player.start([streamed([piece("s0", first), piece("s1", second)])], for: "a")
+        h.run(3.2)
+        #expect(!h.player.replace("p0", with: [piece("h0", better)], for: "a"))
+        h.run(6)
+        #expect(h.output.heard == samples(first) + samples(second))
+        #expect(h.started == [0, 1])
+        #expect(!h.voice.texts.contains(better))
+        #expect(h.errors.isEmpty)
+    }
+
+    @Test func aStallContinuesWithTheOriginalFromWhereTheWordsStopped() {
+        let rest = [piece("s1", second), piece("s2", third)]
+        h.player.start([streamed([])], for: "a")
+        h.run(0.5)
+        let next = Segment(id: "p1", text: "", start: 0, end: 1, pending: true, fallback: rest)
+        #expect(h.player.replace("p0", with: [piece("h0", first), next], for: "a"))
+        h.run(5.5)
+        #expect(!h.player.replace("p1", with: [piece("h1", better)], for: "a"))
+        h.run(6)
+        #expect(h.output.heard == samples(first) + samples(second) + samples(third))
+    }
+
+    @Test func aPendingSegmentWithNothingToFallBackOnEndsTheReading() {
+        let next = streamed([])
+        h.player.start([piece("h0", first), next], for: "a")
+        h.run(6)
+        #expect(h.finished == ["a"])
+        #expect(h.output.heard == samples(first))
+        #expect(h.errors.isEmpty)
+    }
+
+    @Test func forwardWhileWaitingForTheNextSentenceKeepsWaiting() {
+        h.player.start([piece("h0", first), streamed([piece("s1", third)])], for: "a")
+        h.run(0.5)
+        h.player.forward("a")
+        h.run(0.5)
+        // Now waiting. Pressing again changes nothing.
+        h.player.forward("a")
+        h.player.forward("a")
+        #expect(state == .reading)
+        #expect(h.finished.isEmpty)
+        h.output.clearHeard()
+        #expect(h.player.replace("p0", with: [piece("h1", second)], for: "a"))
+        h.run(3)
+        #expect(h.output.heard == samples(second))
+        #expect(h.finished == ["a"])
+    }
+
+    @Test func forwardWhilePausedAtThePlaceOfTheNextSentenceKeepsTheReading() {
+        h.player.start([piece("h0", first), streamed([])], for: "a")
+        h.run(0.5)
+        h.player.pause()
+        h.player.forward("a")
+        h.player.forward("a")
+        #expect(state == .paused)
+        #expect(position == at(1))
+    }
+
     @Test func anEmptyReplacementChangesNothing() {
         start()
         #expect(!h.player.replace("1", with: [], for: "a"))

@@ -151,16 +151,6 @@ test('only the message being read is marked, though another holds the same text'
   expect(seen(await t.draw(later.row)).tints).toEqual([])
 })
 
-test('a new reading does not mark the segment the last one ended on', async ($, on) => {
-  const t = await reading($, on, TWO)
-  await t.says('reading', 's1')
-  await t.says('idle')
-  await t.says('reading', 's1')
-  expect(seen(await t.draw()).tints).toEqual([])
-  await t.says('reading', 's0')
-  expect(seen(await t.draw()).tinted).toBe('First sentence here.')
-})
-
 test('bold, inline code and a link are inside the highlighted sentence', async ($, on) => {
   const reply = 'Plain start. Set **the limit** in `config.ts`, see [the docs](https://example.com/d) now. After.'
   const t = await reading($, on, reply)
@@ -272,4 +262,34 @@ test('an answer that changes nothing writes nothing', async ($, on) => {
   await t.says('reading', 's0')
   await t.says('reading', 's0')
   expect(writes).toBe(1)
+})
+
+test('the simple version marks each of Haiku\'s sentences where it was found', async ($, on) => {
+  const reply = 'The upload bug is fixed now.\n\n| size | time |\n|---|---|\n| small | fast |\n| large | slow |\n\nShould I raise the limit further?'
+  const t = await reading($, on, 'An earlier reply.')
+  t.state.model.text = 'The upload bug is fixed now. Small files have a fast time and large files have a slow time. Should I raise the limit further?'
+  /** Switching prepares the latest reply again, which this waits for. */
+  async function use(version: string) {
+    const count = t.sent('/reply').length
+    await $.command.run({ command: 'speak-version', args: version } as any)
+    await until(() => t.sent('/reply').length > count)
+    await pause()
+  }
+
+  await use('simple')
+  const later = await t.turn(reply)
+  await until(() => t.sent('/replace').some(request => request.body.replyId === later.replyId))
+  await pause()
+  await t.says('reading', 'h0', later.replyId)
+  expect(seen(await t.draw(later.row, reply)).tinted).toBe('The upload bug is fixed now.')
+  await t.says('reading', 'h1', later.replyId)
+  expect(seen(await t.draw(later.row, reply)).barred[0]).toContain('| size | time |')
+  await t.says('reading', 'h2', later.replyId)
+  expect(seen(await t.draw(later.row, reply)).tinted).toBe('Should I raise the limit further?')
+
+  // Back on the numbered version, the reply's own segments are followed again.
+  await use('numbered')
+  const last = await t.turn(TWO)
+  await t.says('reading', 's1', last.replyId)
+  expect(seen(await t.draw(last.row, TWO)).tinted).toBe('Second sentence follows.')
 })

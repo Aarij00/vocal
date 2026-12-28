@@ -30,7 +30,7 @@ export type Mark = {
 
 /** A block of a reply's text in the transcript, and where it starts in the reply. */
 type Row = { id: string; text: string; at: number }
-type Tracked = { rows: Row[]; segments: Map<string, { start: number; end: number }>; first: string | undefined }
+type Tracked = { rows: Row[]; segments: Map<string, { start: number; end: number }> }
 
 /** Enough for any turn, and for the replies that could still be being read. */
 const ROWS = 200
@@ -43,10 +43,8 @@ const replies = new Map<string, Tracked>()
 let marked = new Map<string, string>()
 let tint: Color = 'selectionBg'
 let links = false
-/** What the program last said, and the segment a new reading has to move past. */
+/** What the program last said. */
 let heard: Reading = { state: 'idle' }
-let lastSegment: string | undefined
-let staleSegment: string | undefined
 /** Classic mode cannot draw again what it has printed. */
 let isClassic = false
 
@@ -78,7 +76,6 @@ export function track(replyId: string, answer: string, segments: readonly Segmen
   replies.set(replyId, {
     rows: rowsOf(answer),
     segments: new Map(segments.map(({ id, start, end }) => [id, { start, end }])),
-    first: segments[0]?.id,
   })
   for (const id of replies.keys()) {
     if (replies.size <= REPLIES) break
@@ -86,12 +83,11 @@ export function track(replyId: string, answer: string, segments: readonly Segmen
   }
 }
 
-/** Notes where the segments that took the place of `replaced` and what follows it are. */
-export function moved(replyId: string, replaced: string, segments: readonly Segment[]) {
+/** Notes where segments that took another's place are: a rewrite's sentences. */
+export function moved(replyId: string, segments: readonly Segment[]) {
   const reply = replies.get(replyId)
   if (!reply) return
   for (const { id, start, end } of segments) reply.segments.set(id, { start, end })
-  if (replaced === reply.first) reply.first = segments[0]?.id
 }
 
 /** The conversation is gone. */
@@ -129,16 +125,10 @@ async function drawsLinks($: $): Promise<boolean> {
 export async function follow($: $, reading: Reading) {
   try {
     const isNew = reading.state !== 'idle' && (heard.state === 'idle' || heard.replyId !== reading.replyId)
-    // Until its first segment starts, a new reading still names the segment the
-    // one before it ended on.
-    if (isNew) staleSegment = lastSegment
-    if (reading.segmentId !== staleSegment) staleSegment = undefined
     heard = reading
-    if (reading.state !== 'idle' && reading.segmentId) lastSegment = reading.segmentId
 
     const reply = reading.state === 'idle' ? undefined : replies.get(reading.replyId ?? '')
-    const isStale = staleSegment !== undefined && reading.segmentId !== reply?.first
-    const span = isStale ? undefined : reply?.segments.get(reading.segmentId ?? '')
+    const span = reply?.segments.get(reading.segmentId ?? '')
     if (isNew) {
       tint = await themeTint($)
       links = await drawsLinks($)
