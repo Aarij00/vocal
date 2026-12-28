@@ -8,13 +8,19 @@ public struct Segment: Equatable, Sendable {
     public var end: Int
     /// Better words are on their way: `text` is what to read if they do not come.
     public var pending: Bool
+    /// For a pending segment: what is read, in its place, if the words do not
+    /// come. Nil reads `text`, and an empty list reads nothing.
+    public var fallback: [Segment]?
 
-    public init(id: String, text: String, start: Int, end: Int, pending: Bool = false) {
+    public init(
+        id: String, text: String, start: Int, end: Int, pending: Bool = false, fallback: [Segment]? = nil
+    ) {
         self.id = id
         self.text = text
         self.start = start
         self.end = end
         self.pending = pending
+        self.fallback = fallback
     }
 }
 

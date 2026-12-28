@@ -9,6 +9,7 @@ export type Segment = {
   end: number
   needsRewrite: boolean // true for tables and for code blocks of two or more lines
   pending?: boolean // set on what is sent while its rewrite is on the way
+  fallback?: Segment[] // for a pending segment: read in its place if the words do not come
 }
 
 type Line = { text: string; at: number }

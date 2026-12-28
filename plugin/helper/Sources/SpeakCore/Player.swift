@@ -242,6 +242,20 @@ public final class Player {
         else { return false }
         // A synthesis at or after this place is for an index that is about to move.
         if owner == loaded, let generating, generating.segment >= index { cancelGeneration() }
+        splice(reading, range, with: replacement)
+        guard owner == loaded else { return true }
+        if next.segment > index || slices.contains(where: { $0.segment >= index }) {
+            restart(at: current)
+        } else {
+            if next.segment == index { next.offset = 0 }
+            pump()
+        }
+        return true
+    }
+
+    /// Puts `replacement` where the segments in `range` are, and moves what is
+    /// kept by index to match.
+    private func splice(_ reading: Reading, _ range: Range<Int>, with replacement: [Segment]) {
         reading.segments.replaceSubrange(range, with: replacement)
         let shift = replacement.count - range.count
         func moved<Value>(_ values: [Int: Value]) -> [Int: Value] {
@@ -252,14 +266,6 @@ public final class Player {
         reading.audio = moved(reading.audio)
         reading.durations = moved(reading.durations)
         reading.started = Set(reading.started.map { $0 >= range.upperBound ? $0 + shift : $0 })
-        guard owner == loaded else { return true }
-        if next.segment > index || slices.contains(where: { $0.segment >= index }) {
-            restart(at: current)
-        } else {
-            if next.segment == index { next.offset = 0 }
-            pump()
-        }
-        return true
     }
 
     // MARK: Position
@@ -435,9 +441,14 @@ public final class Player {
         }
         guard now() - waiting.since >= Self.rewriteWait else { return }
         self.waiting = nil
-        reading.segments[index].pending = false
+        if let fallback = reading.segments[index].fallback {
+            splice(reading, index..<index + 1, with: fallback)
+            next.offset = 0
+        } else {
+            reading.segments[index].pending = false
+        }
         // What is about to be read can no longer be replaced.
-        reading.started.insert(index)
+        if index < reading.segments.count { reading.started.insert(index) }
     }
 
     private func fillQueue(_ reading: Reading) {

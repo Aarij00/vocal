@@ -162,6 +162,21 @@ final class Fixture {
         #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s2"])
     }
 
+    @Test func aPendingSegmentSentWithAFallbackReadsItWhenNothingComes() async throws {
+        let f = try Fixture()
+        let waiting: [String: Any] = [
+            "id": "r1", "finishedAt": 1,
+            "segments": [[
+                "id": "p0", "text": "", "start": 0, "end": 9, "pending": true,
+                "fallback": [["id": "s0", "text": "The original.", "start": 0, "end": 9]],
+            ]],
+        ]
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": waiting])
+        f.service.press(.toggle)
+        f.h.run(4)
+        #expect(f.h.voice.texts == ["The original."])
+    }
+
     @Test func anotherVersionIsRefusedAndCanStillStopTheProgram() async throws {
         let f = try Fixture()
         let hello = await f.post("/hello", ["version": programVersion + 1, "session": "a"])

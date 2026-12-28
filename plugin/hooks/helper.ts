@@ -17,7 +17,7 @@ type $ = EngineInterface
  * helper/Sources/speak-helper/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 2
+export const PROGRAM = 3
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
