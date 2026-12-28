@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "SpeakCore"),
         .executableTarget(name: "speak-helper", dependencies: ["SpeakCore"]),
+        .executableTarget(name: "speak-measure", dependencies: ["SpeakCore"]),
         .testTarget(name: "SpeakCoreTests", dependencies: ["SpeakCore", "speak-helper"]),
     ]
 )
