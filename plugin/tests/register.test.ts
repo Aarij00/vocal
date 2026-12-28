@@ -3,6 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { PROGRAM } from '../hooks/helper'
+import { withPending } from '../hooks/replacements'
 import { toSegments } from '../hooks/segments'
 import { START, answered, pause, typed, until, world } from './fake'
 
@@ -16,7 +17,7 @@ test('a finished reply is sent once with its segments', async ($, on) => {
   await until(() => sent('/reply').length === 1)
   await pause()
   expect(sent('/reply')).toHaveLength(1)
-  expect(sent('/reply')[0]!.body.reply.segments).toEqual(toSegments(REPLY))
+  expect(sent('/reply')[0]!.body.reply.segments).toEqual(withPending(toSegments(REPLY)))
   expect(sent('/reply')[0]!.socketPath).toBe('/Users/me/.claude-speak/speak.sock')
 })
 

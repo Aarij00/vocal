@@ -132,12 +132,16 @@ async function post($: $, route: string, body: Record<string, unknown> = {}, tim
   return { status: response.status, body: JSON.parse(response.text) }
 }
 
-/** Tells the program something about this session. Never fails. */
+/**
+ * Tells the program something about this session. Never fails. Gives the
+ * program's answer, or nothing when it could not be told.
+ */
 export async function tell($: $, route: string, body: Record<string, unknown> = {}, timeoutMs = 5000) {
   if (!greeted) return
   try {
     const answer = await post($, route, body, timeoutMs)
     if (answer.body.known === false) greeted = false
+    return answer.body as Record<string, unknown>
   } catch {
     // The open request notices a program that stopped, and everything is sent again.
     greeted = false
@@ -263,21 +267,31 @@ export async function finished($: $, reply: Reply) {
   await tell($, '/reply', { reply })
 }
 
+/** Whether anyone could hear a reply from this session. */
+export async function listening($: $): Promise<boolean> {
+  return running && !ended && (await installed($)) === 'ready'
+}
+
 /**
- * Puts `replacement` where a pending segment was, here and in the program. An
- * empty one says that nothing is coming, so the original is read without
- * waiting. The program ignores it for a segment already being read.
+ * Puts `replacement` where a segment, or a run of them, was: here and in the
+ * program. An empty one says that nothing is coming for the one segment given,
+ * so it is read without waiting. False when the program left them as they are,
+ * because one had started.
  */
-export async function replaceSegment($: $, replyId: string, original: Segment, replacement: Segment[]) {
-  const segments = replacement.length ? replacement : [{ ...original, pending: false }]
+export async function replaceSegment($: $, replyId: string, originals: Segment[], replacement: Segment[]) {
+  const first = originals[0]!
+  const segments = replacement.length ? replacement : [{ ...first, pending: false }]
   // Kept current, for a program that has to be given the reply again.
   if (latest?.id === replyId) {
-    const at = latest.segments.findIndex(segment => segment.id === original.id)
+    const at = latest.segments.findIndex(segment => segment.id === first.id)
     if (at >= 0) {
-      latest = { ...latest, segments: [...latest.segments.slice(0, at), ...segments, ...latest.segments.slice(at + 1)] }
+      const rest = latest.segments.slice(at + originals.length)
+      latest = { ...latest, segments: [...latest.segments.slice(0, at), ...segments, ...rest] }
     }
   }
-  await tell($, '/replace', { replyId, segmentId: original.id, segments })
+  const through = originals.length > 1 ? originals[originals.length - 1]!.id : undefined
+  const answer = await tell($, '/replace', { replyId, segmentId: first.id, through, segments })
+  return answer?.replaced as boolean | undefined
 }
 
 /** The conversation was cleared or swapped: there is no last reply. */

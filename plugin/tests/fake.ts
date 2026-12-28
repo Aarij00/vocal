@@ -24,11 +24,24 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     hookEnvCalls: 0,
     reading: { state: 'idle' } as Record<string, string>,
     problems: [] as string[],
+    /** The requests made to Haiku, and what it says to the next one. */
+    asked: [] as { model: string; system: string; prompt: string; effort?: string; maxTokens?: number }[],
+    model: { text: 'NONE' } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
+    /** What the program says to a replacement. */
+    taken: true,
   }
   const clock = mock.clock(on, { now: 1000 })
   mock.env(on, { HOME: options.home ?? '/Users/me' })
   const done = (value: unknown) => ({ value })
   const ran = (exitCode: number, stdout = '') => done({ exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+
+  const usage = { input_tokens: 1, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+  on('model.complete', async (_: any, e: any) => {
+    state.asked.push(e)
+    if (state.model.hangs) await clock.sleep(600000)
+    if (state.model.fails) return done({ isAnswered: false, usage, ...state.model.fails })
+    return done({ isAnswered: true, text: state.model.text, usage })
+  })
 
   on('session.start', () => ({ cwd: '/work' }))
   on('session.end', () => ({ sessionId: 's' }))
@@ -78,6 +91,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       if (body.seen === state.reading.state) await clock.sleep(25000)
       return answer(200, { known: true, seen: state.reading.state, ...state.reading })
     }
+    if (route === '/replace') return answer(200, { known: true, replaced: state.taken })
     return answer(200, { known: true })
   })
 

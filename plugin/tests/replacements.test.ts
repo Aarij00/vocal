@@ -75,7 +75,7 @@ test('a replacement and a failure are sent to the program', async () => {
   await finished($, { id: 'r1', finishedAt: 1, segments })
   await hello($)
   const sentences = sentencesFor(table, 'One. Two.')
-  await replaceSegment($, 'r1', table, sentences)
+  await replaceSegment($, 'r1', [table], sentences)
   const replaced = sent.at(-1)!
   expect(replaced.route).toBe('/replace')
   expect([replaced.body.replyId, replaced.body.segmentId]).toEqual(['r1', 's1'])
@@ -83,7 +83,7 @@ test('a replacement and a failure are sent to the program', async () => {
   // A program that starts again is given the new words, not the pending segment.
   await hello($)
   expect(sent.at(-1)!.body.reply.segments.map((segment: any) => segment.id)).toEqual(['s0', 's1.0', 's1.1'])
-  await replaceSegment($, 'r0', table, [])
+  await replaceSegment($, 'r0', [table], [])
   expect(sent.at(-1)!.body.segments).toEqual([{ ...table, pending: false }])
 })
 

@@ -1,10 +1,24 @@
 // Sends every finished reply to the Mac program, along with which session is in
 // focus. Nothing here waits on the program in a way that holds up a session.
 
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
-import { check, configure, connect, finished, focusChanged, forget, goodbye, setup, userSent } from './helper'
+import { check, configure, connect, finished, focusChanged, forget, goodbye, listening, setup, userSent } from './helper'
+import { withPending } from './replacements'
+import { cancelRewrites, rewrite, worthAsking } from './rewrite'
 import { toSegments } from './segments'
+
+/**
+ * Gives the program a finished reply at once, as plain text, and then asks for
+ * better words for the parts that need them.
+ */
+async function deliver($: EngineInterface, id: string, finishedAt: number, answer: string) {
+  const segments = toSegments(answer)
+  // No request for a reply nobody can hear.
+  const asking = (await listening($)) && worthAsking(answer, segments)
+  await finished($, { id, finishedAt, segments: asking ? withPending(segments) : segments })
+  if (asking) await rewrite($, id, answer, segments)
+}
 
 export const register: Register = (on, options) => {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -66,12 +80,13 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined && e.answer.trim()) {
       const at = await $.clock.now()
       replies += 1
-      void finished($, { id: `r${replies}-${at}`, finishedAt: at, segments: toSegments(e.answer) }).catch(() => {})
+      void deliver($, `r${replies}-${at}`, at, e.answer).catch(() => {})
     }
     return done
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
+    cancelRewrites()
     // After /clear or /resume the same process goes on with another conversation.
     if (e.reason === 'clear' || e.reason === 'resume') await forget($)
     else await goodbye($)
