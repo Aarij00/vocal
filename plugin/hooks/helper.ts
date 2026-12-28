@@ -161,6 +161,7 @@ export async function stop($: $) {
 /** Introduces the session, with everything a program that just started needs. */
 export async function hello($: $): Promise<Status> {
   const sent = latest
+  const sentFocusAt = focusAt
   const answer = await post($, '/hello', { settings, focus, at: focusAt, reply: sent })
   if (answer.status === 409) {
     const theirs = Number(answer.body.version)
@@ -176,9 +177,17 @@ export async function hello($: $): Promise<Status> {
   greeted = true
   const status = answer.body as Status
   for (const problem of status.problems) say($, problem)
-  // A reply finished while the hello was on its way.
+  // What changed while the hello was on its way.
   if (latest && latest !== sent) await tell($, '/reply', { reply: latest })
+  if (focusAt !== sentFocusAt && focus !== 'unknown') await tell($, '/focus', { focus, at: focusAt })
   return status
+}
+
+/** The program's state. A session that is connected also gets its settings applied. */
+async function status($: $): Promise<Status> {
+  if (me) return hello($)
+  const answer = await post($, '/status')
+  return answer.body as Status
 }
 
 /**
@@ -256,7 +265,8 @@ export async function finished($: $, reply: Reply) {
 /** The conversation was cleared or swapped: there is no last reply. */
 export async function forget($: $) {
   latest = null
-  await tell($, '/forget')
+  // Short, because a session that is ending waits only a moment for this.
+  await tell($, '/forget', {}, 500)
 }
 
 export async function goodbye($: $) {
@@ -275,23 +285,22 @@ export async function check($: $): Promise<string> {
       { missing: 'not built (run /speak-setup)', old: 'out of date (run /speak-setup)', ready: 'built', newer: 'newer than this session (restart it)' }[state]
     }`,
   )
-  let status: Status | undefined
+  let running: Status | undefined
   if (state === 'ready') {
     try {
-      // Also applies this session's settings, so what follows is current.
-      status = await hello($)
+      running = await status($)
     } catch {
-      status = undefined
+      running = undefined
     }
   }
-  if (status) {
-    const keys = status.keys
-    lines.push(`Running: yes, with ${status.sessions} session${status.sessions === 1 ? '' : 's'} connected`)
+  if (running) {
+    const keys = running.keys
+    lines.push(`Running: yes, with ${running.sessions} session${running.sessions === 1 ? '' : 's'} connected`)
     lines.push(
       `Shortcuts: read/pause ${keys.toggle}, stop ${keys.stop}, back ${keys.back}, forward ${keys.forward}, slower ${keys.slower}, faster ${keys.faster}`,
     )
-    lines.push(`Voice: ${status.voice}. Speed: ${status.speed}x`)
-    for (const problem of status.problems) lines.push(`Problem: ${problem}`)
+    lines.push(`Voice: ${running.voice}. Speed: ${running.speed}x`)
+    for (const problem of running.problems) lines.push(`Problem: ${problem}`)
   } else {
     lines.push('Running: no')
   }
@@ -333,7 +342,6 @@ export async function setup($: $): Promise<string> {
     return `The reader did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
   }
   const where = await $.process.run([...build, '--show-bin-path'], { timeoutMs: 60000 })
-  await stop($)
   // Moved into place, because writing over a program that ran stops macOS from running it again.
   const install = await $.process.run([
     '/bin/sh', '-c',
@@ -342,14 +350,16 @@ export async function setup($: $): Promise<string> {
   ])
   if (install.exitCode !== 0) return `The reader was built but could not be copied to ${program}.`
   await $.fs.write(`${data}/installed.json`, JSON.stringify({ version: PROGRAM }))
+  // Stopped only now, so that a session that restarts it gets the new one.
+  await stop($)
   // The build folder is large and only needed again after an update.
   await $.process.run(['/bin/rm', '-rf', `${data}/build`])
   greeted = false
   told.clear()
   await start($)
   try {
-    const status = await hello($)
-    return `The reader is installed and running. Press ${status.keys.toggle} to hear the last reply.`
+    const { keys } = await status($)
+    return `The reader is installed and running. Press ${keys.toggle} to hear the last reply.`
   } catch {
     return 'The reader is installed but did not start. Run /speak-check to see why.'
   }

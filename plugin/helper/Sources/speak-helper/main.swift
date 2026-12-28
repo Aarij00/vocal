@@ -113,7 +113,12 @@ if serve, let folder {
     let service = Service(
         player: player,
         shortcuts: systemShortcuts ?? NoShortcuts(),
-        selectVoice: { voice.select($0) },
+        selectVoice: {
+            let found = voice.select($0)
+            // Loaded now, so that the first reading does not wait for it.
+            if !$0.isEmpty, !player.hasReadings { voice.warmUp() }
+            return found
+        },
         voiceName: { voice.voiceName },
         alert: playAlert,
         testControl: testControl,

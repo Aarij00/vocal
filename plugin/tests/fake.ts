@@ -67,7 +67,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       return answer(200, {})
     }
     if (body.version !== state.running) return answer(409, { version: state.running })
-    if (route === '/hello') {
+    if (route === '/hello' || route === '/status') {
       const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
       return answer(200, { version: 1, problems: state.problems, keys, voice: 'Samantha', speed: 1, sessions: 1 })
     }
