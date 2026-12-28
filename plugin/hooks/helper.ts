@@ -7,6 +7,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { follow, forgetReplies, moved } from './highlight'
 import { rewriteReport } from './replacements'
 import type { Segment } from './segments'
 
@@ -231,12 +232,14 @@ export async function connect($: $) {
       } else {
         seen = answer.body.seen
         reading = { state: answer.body.state, replyId: answer.body.replyId, segmentId: answer.body.segmentId }
+        await follow($, reading)
       }
       failures = 0
     } catch {
       if (ended) break
       greeted = false
       reading = { state: 'idle' }
+      await follow($, reading)
       failures += 1
       try {
         if ((await installed($)) === 'ready') await start($)
@@ -281,6 +284,8 @@ export async function listening($: $): Promise<boolean> {
 export async function replaceSegment($: $, replyId: string, originals: Segment[], replacement: Segment[]) {
   const first = originals[0]!
   const segments = replacement.length ? replacement : [{ ...first, pending: false }]
+  // Before the program has them, so that it never names a segment not yet known.
+  moved(replyId, segments)
   // Kept current, for a program that has to be given the reply again.
   if (latest?.id === replyId) {
     const at = latest.segments.findIndex(segment => segment.id === first.id)
@@ -297,6 +302,7 @@ export async function replaceSegment($: $, replyId: string, originals: Segment[]
 /** The conversation was cleared or swapped: there is no last reply. */
 export async function forget($: $) {
   latest = null
+  forgetReplies()
   // Short, because a session that is ending waits only a moment for this.
   await tell($, '/forget', {}, 500)
 }

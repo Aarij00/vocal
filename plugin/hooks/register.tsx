@@ -4,6 +4,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { check, configure, connect, finished, focusChanged, forget, goodbye, listening, setup, userSent } from './helper'
+import { registerHighlight, track } from './highlight'
 import { withPending } from './replacements'
 import { cancelRewrites, rewrite, worthAsking } from './rewrite'
 import { toSegments } from './segments'
@@ -14,6 +15,7 @@ import { toSegments } from './segments'
  */
 async function deliver($: EngineInterface, id: string, finishedAt: number, answer: string) {
   const segments = toSegments(answer)
+  track(id, answer, segments)
   // No request for a reply nobody can hear.
   const asking = (await listening($)) && worthAsking(answer, segments)
   await finished($, { id, finishedAt, segments: asking ? withPending(segments) : segments })
@@ -38,6 +40,8 @@ export const register: Register = (on, options) => {
   /** A command was sent that may start a turn, which would make it a new message. */
   let commandAt: number | undefined
   let replies = 0
+
+  registerHighlight(on)
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)

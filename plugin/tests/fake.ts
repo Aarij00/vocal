@@ -10,7 +10,7 @@ declare const setTimeout: (fn: () => void, ms: number) => unknown
 
 export type Request = { route: string; body: any; socketPath: string }
 
-export function world(on: any, options: { built?: boolean; version?: number; theirs?: number; tools?: boolean; home?: string } = {}) {
+export function world(on: any, options: { built?: boolean; version?: number; theirs?: number; tools?: boolean; home?: string; terminal?: string } = {}) {
   const state = {
     built: options.built ?? true,
     version: options.version ?? PROGRAM,
@@ -31,7 +31,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     taken: true,
   }
   const clock = mock.clock(on, { now: 1000 })
-  mock.env(on, { HOME: options.home ?? '/Users/me' })
+  mock.env(on, { HOME: options.home ?? '/Users/me', ...(options.terminal ? { TERM_PROGRAM: options.terminal } : {}) })
   const done = (value: unknown) => ({ value })
   const ran = (exitCode: number, stdout = '') => done({ exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 
@@ -88,8 +88,9 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     }
     if (route === '/watch') {
       // Held, as the program holds it, until there is something else to say.
-      if (body.seen === state.reading.state) await clock.sleep(25000)
-      return answer(200, { known: true, seen: state.reading.state, ...state.reading })
+      const key = () => Object.values(state.reading).join('|')
+      if (body.seen === key()) await clock.sleep(25000)
+      return answer(200, { known: true, seen: key(), ...state.reading })
     }
     if (route === '/replace') return answer(200, { known: true, replaced: state.taken })
     return answer(200, { known: true })
