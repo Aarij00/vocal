@@ -215,8 +215,19 @@ function cells(line: Line): Line[] {
   return found
 }
 
+const sayCell = (cell: Line | undefined) => (cell ? plain(inline([{ ...cell, text: cell.text.trim() }])) : '')
+
+/** Every cell below the heading of a Markdown table, as it would be spoken. */
+export function tableCells(markdown: string): string[] {
+  // The first two lines are the heading and the line under it.
+  return markdown.split('\n').slice(2).flatMap(line => {
+    const text = line.replace(/\r$/, '').replace(QUOTE, '')
+    return cells({ text, at: 0 }).map(sayCell)
+  })
+}
+
 function table(header: Line[], rows: Line[][], start: number, end: number): Draft[] {
-  const say = (cell: Line | undefined) => (cell ? plain(inline([{ ...cell, text: cell.text.trim() }])) : '')
+  const say = sayCell
   const stop = (text: string) => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
   const names = header.map(say)
   const said: string[] = []

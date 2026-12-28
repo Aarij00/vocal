@@ -137,6 +137,30 @@ test('an ordinary sentence is never replaced, alone or inside a run', async () =
   expect(replaceable({ from: 2, to: 2, text: 'x' }, prose, parts, 0)).toBe(null)
 })
 
+test('a table answer that lost a value is dropped and reported, so the plain form is read', async ($, on) => {
+  const { state, sent } = await session($, on)
+  state.model.text = '[2] The old plan takes a time of 2,500 milliseconds, and the new plan is faster. [/]'
+  await $.turn.complete(answered(TABLE))
+  await until(() => sent('/replace').length === 1)
+  expect(sent('/replace')[0]!.body.segments).toEqual([{ ...toSegments(TABLE)[1]!, pending: false }])
+  const check = await $.command.run(typed('speak-check'))
+  expect(check.text).toContain('1 of 1 in the last reply failed (a table value was missing from the answer)')
+})
+
+test('code said with a number it does not have is dropped, and names are said as words', async ($, on) => {
+  const { state, sent } = await session($, on)
+  state.model.text = '[2] It sets a to 7. [/]'
+  await $.turn.complete(answered(CODE))
+  await until(() => sent('/replace').length === 1)
+  expect(sent('/replace')[0]!.body.segments[0].pending).toBe(false)
+  state.model.text = '[2] It sets created_at, CURRENT_DATE and `user_id` to 1 and 2. [/]'
+  await $.turn.complete(answered(CODE))
+  await until(() => sent('/replace').length === 2)
+  expect(sent('/replace')[1]!.body.segments.map((segment: any) => segment.text)).toEqual([
+    'It sets created at, current date and user id to 1 and 2.',
+  ])
+})
+
 async function session($: any, on: any) {
   const made = world(on)
   await $.session.start(START)
@@ -146,7 +170,7 @@ async function session($: any, on: any) {
 
 test('one request per reply: it is sent plain first, and the rewrites follow', async ($, on) => {
   const { state, sent } = await session($, on)
-  state.model.text = '[2] The old plan takes 2,500 milliseconds. The new one takes 26. [/]'
+  state.model.text = '[2] The old plan takes a time of 2,500 milliseconds. The new plan takes 26. [/]'
   await $.turn.complete(answered(TABLE))
   await until(() => sent('/replace').length === 1)
   expect(state.asked).toHaveLength(1)
@@ -158,8 +182,8 @@ test('one request per reply: it is sent plain first, and the rewrites follow', a
   const replaced = sent('/replace')[0]!.body
   expect(replaced.segmentId).toBe('s1')
   expect(replaced.segments.map((segment: any) => segment.text)).toEqual([
-    'The old plan takes 2,500 milliseconds.',
-    'The new one takes 26.',
+    'The old plan takes a time of 2,500 milliseconds.',
+    'The new plan takes 26.',
   ])
   const check = await $.command.run(typed('speak-check'))
   expect(check.text).toContain('Rewrites: the last one worked')
