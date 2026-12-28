@@ -86,18 +86,21 @@ import Testing
         #expect(record.alerts == 1)
     }
 
-    @Test func eachOutcomeHasItsWordsAndASymbolTheSystemHas() {
-        let cases: [(Outcome, String)] = [
-            (.reading, "Reading"), (.paused, "Paused"), (.stopped, "Stopped"), (.back, "Back"),
-            (.forward, "Forward"), (.nothingToRead, "Nothing to read"),
-            (.speed(1.5, faster: true), "1.5×"), (.speed(0.75, faster: false), "0.75×"),
-        ]
-        for (outcome, words) in cases {
-            let content = LabelContent(outcome)
-            #expect(content.text == words)
-            #expect(NSImage(systemSymbolName: content.symbol, accessibilityDescription: nil) != nil)
+    @Test func eachOutcomeShowsASymbolOrTheSpeed() {
+        let symbols: [Outcome] = [.reading, .paused, .stopped, .back, .forward, .nothingToRead]
+        var names: Set<String> = []
+        for outcome in symbols {
+            guard case let .symbol(name) = LabelContent(outcome) else {
+                Issue.record("\(outcome) shows words")
+                continue
+            }
+            names.insert(name)
+            #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil)
         }
-        #expect([0.5, 1, 1.25, 2, 3].map { LabelContent.speed($0) } == ["0.5×", "1×", "1.25×", "2×", "3×"])
+        #expect(names.count == symbols.count)
+        #expect(LabelContent(.speed(1.5, faster: true)) == .text("1.5×"))
+        #expect([0.5, 0.75, 1, 1.25, 3].map { LabelContent.speed($0, faster: false) }
+            == ["0.5×", "0.75×", "1×", "1.25×", "3×"])
     }
 }
 
@@ -137,7 +140,11 @@ import Testing
         label.show(LabelContent(.paused))
         #expect(label.panel === panel)
         #expect(view(of: label) === shown)
-        #expect(shown.text.stringValue == "Paused")
+        #expect(shown.symbol.image != nil)
+        label.show(LabelContent(.speed(1.25, faster: true)))
+        #expect(shown.text.stringValue == "1.25×")
+        #expect(!shown.text.isHidden)
+        #expect(shown.symbol.isHidden)
     }
 
     @Test func aPressRestartsTheHoldAndThenItGoes() async throws {
@@ -152,27 +159,21 @@ import Testing
         #expect(!label.isShown)
     }
 
-    @Test func theCapsuleAndSymbolHoldStillAsTheSpeedChanges() {
+    @Test func everyStateIsTheSameSizeAndTheWidestSpeedFits() {
         let view = LabelView(display: DisplayOptions())
-        let places = [0.5, 0.75, 1, 1.25, 2.5, 3].map { (rate: Float) -> [NSRect] in
-            view.show(LabelContent(.speed(rate, faster: true)))
-            return [view.capsule, view.symbol.frame, view.text.frame]
+        let outcomes: [Outcome] = [.reading, .back, .nothingToRead, .speed(0.75, faster: false), .speed(3, faster: true)]
+        for outcome in outcomes {
+            view.show(LabelContent(outcome))
+            #expect(view.frame.size == LabelView.size)
+            #expect(view.inside.frame.size == LabelView.capsuleSize)
+            if let image = view.symbol.image { #expect(image.size.width <= LabelView.capsuleSize.width - 16) }
         }
-        #expect(places.allSatisfy { $0 == places[0] })
-        view.show(LabelContent(.speed(0.5, faster: false)))
-        #expect(view.capsule == places[0][0])
-    }
-
-    @Test func theWordsFitInTheCapsule() {
-        let view = LabelView(display: DisplayOptions())
-        view.show(LabelContent(.nothingToRead))
-        #expect(view.text.frame.width >= view.text.intrinsicContentSize.width)
-        #expect(view.text.frame.maxX <= view.capsule.width - LabelView.padding)
-        #expect(view.capsule.width > LabelView.minimumWidth)
+        view.show(LabelContent(.speed(0.75, faster: false)))
+        #expect(view.text.intrinsicContentSize.width <= LabelView.capsuleSize.width - 12)
     }
 
     @Test func itSitsAtTheTopCenterBelowTheMenuBarOrNotch() {
-        let capsule = NSRect(x: 32, y: 32, width: 128, height: 40)
+        let capsule = LabelView.capsule
         let screen = NSRect(x: 100, y: 0, width: 1400, height: 900)
         let menuBar = ShortcutLabel.origin(
             for: capsule, screen: screen, visible: NSRect(x: 100, y: 0, width: 1400, height: 875), safeTop: 0

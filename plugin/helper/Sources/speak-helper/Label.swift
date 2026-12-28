@@ -6,9 +6,9 @@ import SpeakCore
 @MainActor
 final class ShortcutLabel {
     static let fadeIn = 0.14
-    static let hold = 1.1
+    static let hold = 0.9
     static let fadeOut = 0.35
-    static let startScale = 0.92
+    static let startScale = 0.95
 
     /// Nil until the first press. Kept, hidden, between presses.
     private(set) var panel: LabelPanel?
@@ -35,13 +35,13 @@ final class ShortcutLabel {
         let display = DisplayOptions.current
         let view = (panel.contentView as? LabelView).flatMap { $0.display == display ? $0 : nil }
             ?? LabelView(display: display)
-        let size = view.show(content)
+        view.show(content)
         if let screen = Self.workingScreen() {
             let origin = Self.origin(
-                for: view.capsule, screen: screen.frame, visible: screen.visibleFrame,
+                for: LabelView.capsule, screen: screen.frame, visible: screen.visibleFrame,
                 safeTop: screen.safeAreaInsets.top
             )
-            panel.setFrame(NSRect(origin: origin, size: size), display: false)
+            panel.setFrame(NSRect(origin: origin, size: LabelView.size), display: false)
         }
         if panel.contentView !== view { panel.contentView = view }
 
@@ -180,134 +180,100 @@ struct DisplayOptions: Equatable {
     }
 }
 
-/// The capsule, with room around it for its shadow.
+/// The capsule, with room around it for its shadow. Every state is the same
+/// size, so nothing moves between presses.
 final class LabelView: NSView {
-    static let height: CGFloat = 40
-    static let minimumWidth: CGFloat = 128
-    static let padding: CGFloat = 18
-    static let spacing: CGFloat = 7
-    /// Room for either speed symbol, so that the number stays put.
-    static let speedSymbolWidth: CGFloat = 24
-    static let margin: CGFloat = 32
+    /// Holds the widest speed, "0.75×".
+    static let capsuleSize = NSSize(width: 60, height: 32)
+    static let margin: CGFloat = 24
+    /// Where the capsule is inside this view.
+    static let capsule = NSRect(origin: NSPoint(x: margin, y: margin), size: capsuleSize)
+    static let size = NSSize(width: capsuleSize.width + 2 * margin, height: capsuleSize.height + 2 * margin)
 
-    static let font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+    static let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+    static let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
 
     let display: DisplayOptions
-    /// Where the capsule is inside this view.
-    private(set) var capsule = NSRect.zero
-    /// The symbol and the words, which the material holds.
-    let inside = NSView()
+    /// The symbol or the speed, which the material holds.
+    let inside = NSView(frame: NSRect(origin: .zero, size: LabelView.capsuleSize))
     let symbol = NSImageView()
     let text = NSTextField(labelWithString: "")
-    private let shadowView = ShadowView()
-    private var background = NSView()
 
     init(display: DisplayOptions) {
         self.display = display
-        super.init(frame: .zero)
+        super.init(frame: NSRect(origin: .zero, size: Self.size))
         wantsLayer = true
         setAccessibilityHidden(true)
         symbol.contentTintColor = .labelColor
         symbol.imageScaling = .scaleNone
+        symbol.frame = inside.bounds
         text.font = Self.font
         text.textColor = .labelColor
         text.alignment = .center
+        text.stringValue = "0"
+        let line = text.intrinsicContentSize.height
+        text.frame = NSRect(
+            x: 0, y: ((Self.capsuleSize.height - line) / 2).rounded(), width: Self.capsuleSize.width, height: line
+        )
         inside.addSubview(symbol)
         inside.addSubview(text)
-        background = Self.background(holding: inside, height: Self.height, display: display)
-        addSubview(shadowView)
-        addSubview(background)
+        addSubview(ShadowView(frame: bounds))
+        addSubview(Self.background(holding: inside, display: display))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Puts `content` in the capsule, and returns the size this view now needs.
-    @discardableResult
-    func show(_ content: LabelContent) -> NSSize {
-        var textWidth: CGFloat = 0
-        // Room for the widest speed, so that nothing moves as it changes.
-        if content.isSpeed {
-            text.stringValue = "0.00×"
-            textWidth = text.intrinsicContentSize.width
+    func show(_ content: LabelContent) {
+        var image: NSImage?
+        var words = ""
+        switch content {
+        case let .symbol(name):
+            image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(Self.symbolConfiguration)
+        case let .text(value):
+            words = value
         }
-        text.stringValue = content.text
-        let textSize = text.intrinsicContentSize
-        textWidth = max(textWidth, textSize.width).rounded(.up)
-
-        symbol.image = NSImage(systemSymbolName: content.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold))
-        // Words sit right beside their symbol.
-        let symbolWidth = content.isSpeed ? Self.speedSymbolWidth : (symbol.image?.size.width ?? 0).rounded(.up)
-
-        let row = symbolWidth + Self.spacing + textWidth
-        // An even width keeps the capsule on whole points when centered.
-        let width = max(Self.minimumWidth, ((row + 2 * Self.padding) / 2).rounded(.up) * 2)
-        capsule = NSRect(x: Self.margin, y: Self.margin, width: width, height: Self.height)
-        let size = NSSize(width: width + 2 * Self.margin, height: Self.height + 2 * Self.margin)
-
-        frame.size = size
-        shadowView.frame = NSRect(origin: .zero, size: size)
-        shadowView.needsDisplay = true
-        background.frame = capsule
-        inside.frame = NSRect(origin: .zero, size: capsule.size)
-        let x = ((width - row) / 2).rounded()
-        symbol.frame = NSRect(x: x, y: 0, width: symbolWidth, height: Self.height)
-        text.frame = NSRect(
-            x: x + symbolWidth + Self.spacing, y: ((Self.height - textSize.height) / 2).rounded(),
-            width: textWidth, height: textSize.height
-        )
-        return size
+        symbol.image = image
+        symbol.isHidden = image == nil
+        text.stringValue = words
+        text.isHidden = words.isEmpty
     }
 
     /// The system's own material, or a solid fill when the user asks for less
     /// transparency or more contrast.
-    private static func background(holding inside: NSView, height: CGFloat, display: DisplayOptions) -> NSView {
-        let radius = height / 2
-        let frame = NSRect(x: 0, y: 0, width: minimumWidth, height: height)
+    private static func background(holding inside: NSView, display: DisplayOptions) -> NSView {
+        let radius = capsuleSize.height / 2
         if display.reduceTransparency || display.increaseContrast {
-            let box = NSBox(frame: frame)
-            box.boxType = .custom
-            box.titlePosition = .noTitle
-            box.contentViewMargins = .zero
-            box.cornerRadius = radius
-            box.fillColor = .windowBackgroundColor
-            box.borderWidth = display.increaseContrast ? 1.5 : 0.5
-            box.borderColor = display.increaseContrast ? .labelColor : .separatorColor
-            box.contentView = inside
-            return box
+            let solid = SolidCapsule(frame: capsule)
+            solid.increaseContrast = display.increaseContrast
+            solid.addSubview(inside)
+            return solid
         }
         if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView(frame: frame)
+            let glass = NSGlassEffectView(frame: capsule)
             glass.cornerRadius = radius
             glass.contentView = inside
             return glass
         }
-        let effect = NSVisualEffectView(frame: frame)
+        let effect = NSVisualEffectView(frame: capsule)
         effect.material = .hudWindow
         effect.blendingMode = .behindWindow
         effect.state = .active
-        effect.maskImage = capsuleMask(height: height)
-        effect.addSubview(inside)
-        return effect
-    }
-
-    private static func capsuleMask(height: CGFloat) -> NSImage {
-        let radius = height / 2
-        let image = NSImage(size: NSSize(width: height + 1, height: height), flipped: false) { rect in
+        // The capsule is one size, so the mask needs no stretching.
+        effect.maskImage = NSImage(size: capsuleSize, flipped: false) { rect in
             NSColor.black.setFill()
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             return true
         }
-        image.capInsets = NSEdgeInsets(top: 0, left: radius, bottom: 0, right: radius)
-        image.resizingMode = .stretch
-        return image
+        effect.addSubview(inside)
+        return effect
     }
 
     /// Scales up from slightly small, around the middle of the capsule.
     func grow() {
         let scale = ShortcutLabel.startScale
         let small = CATransform3DScale(
-            CATransform3DMakeTranslation(capsule.midX * (1 - scale), capsule.midY * (1 - scale), 0),
+            CATransform3DMakeTranslation(Self.capsule.midX * (1 - scale), Self.capsule.midY * (1 - scale), 0),
             scale, scale, 1
         )
         let animation = CABasicAnimation(keyPath: "transform")
@@ -319,20 +285,49 @@ final class LabelView: NSView {
     }
 }
 
-/// A soft shadow around the capsule, drawn only outside it so that it does not
+/// A capsule with round ends, pulled in by `inset` on every side.
+private func capsulePath(_ rect: NSRect, inset: CGFloat = 0) -> NSBezierPath {
+    let inner = rect.insetBy(dx: inset, dy: inset)
+    return NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
+}
+
+/// The opaque background. NSBox is not used: its border and fill round their
+/// corners differently, which leaves specks of fill outside the border.
+private final class SolidCapsule: NSView {
+    var increaseContrast = false
+
+    override func draw(_ dirtyRect: NSRect) {
+        if increaseContrast {
+            // The border color fills the whole shape and the background goes
+            // inside it, so no background shows at the outer edge.
+            NSColor.labelColor.withAlphaComponent(1).setFill()
+            capsulePath(bounds).fill()
+            NSColor.windowBackgroundColor.setFill()
+            capsulePath(bounds, inset: 1.5).fill()
+        } else {
+            NSColor.windowBackgroundColor.setFill()
+            capsulePath(bounds).fill()
+            NSColor.separatorColor.setStroke()
+            let border = capsulePath(bounds, inset: 0.25)
+            border.lineWidth = 0.5
+            border.stroke()
+        }
+    }
+}
+
+/// A faint shadow around the capsule, drawn only outside it so that it does not
 /// darken the material.
 private final class ShadowView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        let inner = bounds.insetBy(dx: LabelView.margin, dy: LabelView.margin)
-        let path = NSBezierPath(roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2)
+        let path = capsulePath(LabelView.capsule)
         let outside = NSBezierPath(rect: bounds)
         outside.append(path)
         outside.windingRule = .evenOdd
         outside.addClip()
         let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
-        shadow.shadowBlurRadius = 16
-        shadow.shadowOffset = NSSize(width: 0, height: -5)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.12)
+        shadow.shadowBlurRadius = 10
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
         shadow.set()
         NSColor.black.setFill()
         path.fill()

@@ -13,33 +13,27 @@ public enum Outcome: Equatable, Sendable {
     }
 }
 
-/// What the on-screen label says about an outcome.
-public struct LabelContent: Equatable, Sendable {
+/// What the on-screen label shows for an outcome: a symbol, or a speed.
+public enum LabelContent: Equatable, Sendable {
     /// The name of an SF Symbol.
-    public let symbol: String
-    public let text: String
-    /// Set for a speed, whose text has to keep its width as it changes.
-    public let isSpeed: Bool
+    case symbol(String)
+    case text(String)
 
     public init(_ outcome: Outcome) {
-        var isSpeed = false
         switch outcome {
-        case .reading: (symbol, text) = ("play.fill", "Reading")
-        case .paused: (symbol, text) = ("pause.fill", "Paused")
-        case .stopped: (symbol, text) = ("stop.fill", "Stopped")
-        case .back: (symbol, text) = ("backward.fill", "Back")
-        case .forward: (symbol, text) = ("forward.fill", "Forward")
-        case .nothingToRead: (symbol, text) = ("speaker.slash.fill", "Nothing to read")
-        case let .speed(rate, faster):
-            // The symbols macOS uses for speaking rate.
-            (symbol, text) = (faster ? "hare.fill" : "tortoise.fill", Self.speed(rate))
-            isSpeed = true
+        case .reading: self = .symbol("play.fill")
+        case .paused: self = .symbol("pause.fill")
+        case .stopped: self = .symbol("stop.fill")
+        case .back: self = .symbol("backward.fill")
+        case .forward: self = .symbol("forward.fill")
+        case .nothingToRead: self = .symbol("speaker.slash.fill")
+        case let .speed(rate, faster): self = .text(Self.speed(rate, faster: faster))
         }
-        self.isSpeed = isSpeed
     }
 
-    /// "1×", "1.5×", "0.75×".
-    public static func speed(_ rate: Float) -> String {
+    /// "1×", "1.5×", "0.75×". `faster` says which way the speed just went, for
+    /// a sign in front if one is wanted.
+    public static func speed(_ rate: Float, faster: Bool) -> String {
         let hundredths = Int((rate * 100).rounded())
         var digits = "\(hundredths / 100)"
         let rest = hundredths % 100
