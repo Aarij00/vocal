@@ -79,6 +79,8 @@ public final class Player {
     private let now: () -> Double
 
     private var readings: [Owner: Reading] = [:]
+    /// Owners with a reading that has been heard, the latest one last.
+    private var heard: [Owner] = []
     /// The owner whose reading is loaded into the output.
     private var loaded: Owner?
     private var running = false
@@ -110,6 +112,14 @@ public final class Player {
 
     public var hasReadings: Bool { !readings.isEmpty }
 
+    /// The owner of the reading last heard that still exists.
+    public var lastHeard: Owner? { heard.last }
+
+    private func markHeard(_ owner: Owner) {
+        heard.removeAll { $0 == owner }
+        heard.append(owner)
+    }
+
     public func state(of owner: Owner) -> State {
         guard readings[owner] != nil else { return .idle }
         return playing == owner ? .reading : .paused
@@ -127,6 +137,7 @@ public final class Player {
     public func start(_ segments: [Segment], for owner: Owner) {
         if owner == loaded { unload() }
         readings[owner] = nil
+        heard.removeAll { $0 == owner }
         guard !segments.isEmpty else {
             onChange?()
             onFinish?(owner)
@@ -136,6 +147,7 @@ public final class Player {
         gaps = []
         let reading = Reading(segments)
         readings[owner] = reading
+        markHeard(owner)
         loaded = owner
         running = true
         restart(at: reading.saved)
@@ -157,6 +169,7 @@ public final class Player {
         guard let reading = readings[owner], playing != owner else { return }
         playRetries = 0
         lastProgress = now()
+        markHeard(owner)
         if owner == loaded {
             running = true
             do {
@@ -181,6 +194,7 @@ public final class Player {
         guard readings[owner] != nil else { return }
         if owner == loaded { unload() }
         readings[owner] = nil
+        heard.removeAll { $0 == owner }
         onChange?()
     }
 

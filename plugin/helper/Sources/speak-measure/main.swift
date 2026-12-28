@@ -163,7 +163,7 @@ func rampPosition(_ level: Float?) -> Double {
 }
 
 final class NoShortcuts: ShortcutRegistry {
-    func register(_ command: Command) -> String? { nil }
+    func register(_ command: Command, keys: KeyCombo) -> String? { nil }
     func unregister(_ command: Command) {}
 }
 

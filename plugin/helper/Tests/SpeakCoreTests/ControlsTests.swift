@@ -8,8 +8,11 @@ final class FakeRegistry: ShortcutRegistry {
     var active: Set<Command> = []
     var refused: Set<Command> = []
 
-    func register(_ command: Command) -> String? {
+    var combos: [Command: String] = [:]
+
+    func register(_ command: Command, keys: KeyCombo) -> String? {
         if refused.contains(command) { return "already in use" }
+        combos[command] = keys.description
         active.insert(command)
         return nil
     }

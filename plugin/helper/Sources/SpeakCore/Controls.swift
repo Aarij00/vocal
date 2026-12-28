@@ -2,14 +2,30 @@
 public enum Command: CaseIterable, Sendable {
     case toggle, stop, back, forward, slower, faster
 
-    public var keys: String {
+    /// The shortcut used unless the settings give another. The only place the
+    /// defaults are written.
+    public var defaultKeys: String {
         switch self {
-        case .toggle: "Option+R"
-        case .stop: "Option+X"
-        case .back: "Option+["
-        case .forward: "Option+]"
-        case .slower: "Option+-"
-        case .faster: "Option+="
+        case .toggle: "option+r"
+        case .stop: "option+x"
+        case .back: "option+["
+        case .forward: "option+]"
+        case .slower: "option+-"
+        case .faster: "option+="
+        }
+    }
+
+    public var defaultCombo: KeyCombo { KeyCombo(defaultKeys)! }
+
+    /// The name of the setting that changes this shortcut.
+    public var name: String {
+        switch self {
+        case .toggle: "toggle"
+        case .stop: "stop"
+        case .back: "back"
+        case .forward: "forward"
+        case .slower: "slower"
+        case .faster: "faster"
         }
     }
 
@@ -29,13 +45,14 @@ public enum Command: CaseIterable, Sendable {
 @MainActor
 public protocol ShortcutRegistry: AnyObject {
     /// Returns nil on success, or why the system refused.
-    func register(_ command: Command) -> String?
+    func register(_ command: Command, keys: KeyCombo) -> String?
     func unregister(_ command: Command)
 }
 
 /// Which reading each shortcut acts on.
 ///
-/// Option+R acts on the session in focus. The others act on the reading being
+/// The read key acts on the session in focus, or, with none in focus, on what
+/// `unfocused` names. The others act on the reading being
 /// heard, or, when nothing is playing, on the focused session's paused reading.
 @MainActor
 public final class Controls {
@@ -47,6 +64,9 @@ public final class Controls {
     private let alert: () -> Void
     private let log: (String) -> Void
     private var registered: Set<Command> = []
+    private let unfocused: () -> Player.Owner?
+    /// The shortcut of each command.
+    public private(set) var keys = Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0, $0.defaultCombo) })
 
     /// Called when a reading starts, pauses, resumes or goes away.
     public var onChange: (@MainActor () -> Void)?
@@ -56,8 +76,10 @@ public final class Controls {
         shortcuts: ShortcutRegistry,
         reply: @escaping (Player.Owner) -> [Segment],
         alert: @escaping () -> Void,
-        log: @escaping (String) -> Void
+        log: @escaping (String) -> Void,
+        unfocused: @escaping () -> Player.Owner? = { nil }
     ) {
+        self.unfocused = unfocused
         self.player = player
         self.shortcuts = shortcuts
         self.reply = reply
@@ -78,12 +100,57 @@ public final class Controls {
         register(.toggle)
     }
 
-    public func handle(_ command: Command, focused: Player.Owner) {
+    /// Changes the shortcuts. `settings` holds the text of each one the user
+    /// set, by command name. Returns a sentence for every one that cannot be
+    /// used; the rest work.
+    public func setKeys(_ settings: [String: String]) -> [String] {
+        var problems: [String] = []
+        for command in registered { shortcuts.unregister(command) }
+        registered = []
+        var chosen: [Command: KeyCombo] = [:]
+        for command in Command.allCases {
+            let text = (settings[command.name] ?? "").trimmingCharacters(in: .whitespaces)
+            var combo = command.defaultCombo
+            if !text.isEmpty {
+                if let parsed = KeyCombo(text) {
+                    combo = parsed
+                } else {
+                    problems.append("\"\(text)\" is not a usable shortcut for \(command.title), so \(combo) is used.")
+                }
+            }
+            if let other = chosen.first(where: { $0.value == combo })?.key {
+                problems.append("\(combo) is already used for \(other.title), so \(command.title) has no shortcut.")
+                continue
+            }
+            chosen[command] = combo
+        }
+        keys = chosen
+        // Try each one now, so that a refusal is known before the first reading.
+        for command in Command.allCases {
+            guard let combo = keys[command] else { continue }
+            if let reason = shortcuts.register(command, keys: combo) {
+                problems.append("macOS refused \(combo) for \(command.title): \(reason).")
+                keys[command] = nil
+            } else {
+                shortcuts.unregister(command)
+            }
+        }
+        activate()
+        updateShortcuts()
+        return problems
+    }
+
+    public func handle(_ command: Command, focused: Player.Owner?) {
         if command == .toggle {
-            toggle(focused)
+            guard let owner = focused ?? unfocused() else {
+                alert()
+                return
+            }
+            toggle(owner)
             return
         }
-        guard let target = player.playing ?? (player.state(of: focused) == .paused ? focused : nil) else { return }
+        let paused = focused.flatMap { player.state(of: $0) == .paused ? $0 : nil }
+        guard let target = player.playing ?? paused else { return }
         switch command {
         case .toggle: break
         case .stop: player.stop(target)
@@ -129,8 +196,9 @@ public final class Controls {
     }
 
     private func register(_ command: Command) {
-        if let reason = shortcuts.register(command) {
-            log("Could not register \(command.keys) (\(command.title)): \(reason)")
+        guard let combo = keys[command], !registered.contains(command) else { return }
+        if let reason = shortcuts.register(command, keys: combo) {
+            log("Could not register \(combo) (\(command.title)): \(reason)")
         } else {
             registered.insert(command)
         }

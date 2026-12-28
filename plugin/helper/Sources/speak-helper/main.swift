@@ -1,13 +1,43 @@
 import AppKit
 import SpeakCore
 
-let usage = "Usage: speak-helper [--file <text file> [<second text file>]] [--mute]"
+let usage = """
+    Usage: speak-helper [--file <text file> [<second text file>]] [--mute]
+           speak-helper --start|--serve --dir <folder> [--idle-exit <seconds>] [--mute]
+                        [--no-shortcuts] [--test-control]
+           speak-helper --version
+    """
 var files: [URL] = []
 var muted = false
+var serve = false
+var start = false
+var folder: String?
+var idleLimit = 1800.0
+var takesKeys = true
+var testControl = false
+/// The options a background copy is started with.
+var passedOn: [String] = []
 var arguments = Array(CommandLine.arguments.dropFirst())
 while !arguments.isEmpty {
     switch arguments.removeFirst() {
-    case "--mute": muted = true
+    case "--version":
+        print(programVersion)
+        exit(0)
+    case "--serve": serve = true
+    case "--start": start = true
+    case "--dir" where !arguments.isEmpty: folder = arguments.removeFirst()
+    case "--idle-exit" where Double(arguments.first ?? "") != nil:
+        passedOn += ["--idle-exit", arguments[0]]
+        idleLimit = Double(arguments.removeFirst())!
+    case "--no-shortcuts":
+        passedOn.append("--no-shortcuts")
+        takesKeys = false
+    case "--test-control":
+        passedOn.append("--test-control")
+        testControl = true
+    case "--mute":
+        passedOn.append("--mute")
+        muted = true
     case "--file" where !arguments.isEmpty:
         while let next = arguments.first, !next.hasPrefix("--"), files.count < 2 {
             files.append(URL(fileURLWithPath: arguments.removeFirst()))
@@ -24,6 +54,26 @@ for file in files where !FileManager.default.isReadableFile(atPath: file.path) {
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+var lockDescriptor: Int32 = -1
+if serve || start {
+    guard let folder else {
+        print(usage)
+        exit(64)
+    }
+    if start { exit(startInBackground(folder: folder, options: passedOn)) }
+    do {
+        try RunFolder.prepare(folder)
+    } catch {
+        print("\(error)")
+        exit(1)
+    }
+    guard let descriptor = RunFolder.lock(folder) else {
+        print("Already running")
+        exit(0)
+    }
+    lockDescriptor = descriptor
+}
+
 // No Dock icon and no window.
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
@@ -37,6 +87,59 @@ do {
 }
 let voice = MacVoice()
 let player = Player(voice: voice, output: output)
+
+@MainActor func playAlert() {
+    if !muted { NSSound(named: "Funk")?.play() }
+}
+
+/// The clock is only sampled while reading.
+var ticker: Timer?
+@MainActor func sampleClockWhileReading() {
+    if player.playing == nil {
+        ticker?.invalidate()
+        ticker = nil
+    } else if ticker == nil {
+        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated { player.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+}
+
+if serve, let folder {
+    let systemShortcuts = takesKeys ? Shortcuts() : nil
+    var server: Server?
+    let service = Service(
+        player: player,
+        shortcuts: systemShortcuts ?? NoShortcuts(),
+        selectVoice: { voice.select($0) },
+        voiceName: { voice.voiceName },
+        alert: playAlert,
+        testControl: testControl,
+        idleLimit: idleLimit,
+        quit: {
+            server?.stop()
+            exit(0)
+        }
+    )
+    systemShortcuts?.onPress = { service.press($0) }
+    service.onChange = sampleClockWhileReading
+    do {
+        server = try Server(path: RunFolder.socketPath(folder)) { service.handle($0) }
+    } catch {
+        print("\(error)")
+        exit(1)
+    }
+    let housekeeping = Timer(timeInterval: 0.25, repeats: true) { _ in
+        MainActor.assumeIsolated { service.tick() }
+    }
+    RunLoop.main.add(housekeeping, forMode: .common)
+    voice.warmUp { service.controls.activate() }
+    withExtendedLifetime((service, server, lockDescriptor)) { app.run() }
+    exit(0)
+}
+
 let shortcuts = Shortcuts()
 // Stands in for the session in focus: the number of the file typed last.
 var focused = "1"
@@ -50,26 +153,15 @@ let controls = Controls(
         return SentenceSplitter.segments(in: text)
     },
     alert: {
-        if !muted { NSSound(named: "Funk")?.play() }
+        playAlert()
         print("Nothing to read, or something failed")
     },
     log: { print($0) }
 )
 shortcuts.onPress = { controls.handle($0, focused: focused) }
 
-// The clock is only sampled while reading.
-var ticker: Timer?
 controls.onChange = {
-    if player.playing == nil {
-        ticker?.invalidate()
-        ticker = nil
-    } else if ticker == nil {
-        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
-            MainActor.assumeIsolated { player.tick() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        ticker = timer
-    }
+    sampleClockWhileReading()
     print(files.indices.map { "[\($0 + 1)] \(player.state(of: String($0 + 1)))" }.joined(separator: "  "))
 }
 
