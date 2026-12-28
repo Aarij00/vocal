@@ -32,6 +32,9 @@ public final class Player {
     static let restartThreshold = 1.5
     /// A voice that produces nothing for this long has failed.
     static let voiceTimeout = 8.0
+    /// How long playback stands in silence at a segment still waiting for its
+    /// words before the ones it has are read.
+    static let rewriteWait = 3.0
 
     /// One speed for all readings.
     public var rate: Float { output.rate }
@@ -97,6 +100,8 @@ public final class Player {
     private var secondsPerCharacter = 1.0 / 14
     private var playRetries = 0
     private var pumping = false
+    /// Set while playback stands at a pending segment.
+    private var waiting: (segment: Int, since: Double)?
 
     public init(voice: Voice, output: AudioOutput, now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.voice = voice
@@ -161,6 +166,7 @@ public final class Player {
         guard running else { return }
         output.pause()
         running = false
+        waiting = nil
         onChange?()
     }
 
@@ -219,23 +225,32 @@ public final class Player {
         pump()
     }
 
-    /// Replaces a segment that has not started playing. Returns false, and
-    /// changes nothing, for one that has.
+    /// Replaces a segment that has not started playing with one or more. Returns
+    /// false, and changes nothing, for one that has.
     @discardableResult
-    public func replace(_ segment: Segment, for owner: Owner) -> Bool {
+    public func replace(_ id: String, with replacement: [Segment], for owner: Owner) -> Bool {
         if owner == loaded { tick() }
-        guard let reading = readings[owner],
-              let index = reading.segments.firstIndex(where: { $0.id == segment.id }),
+        guard !replacement.isEmpty,
+              let reading = readings[owner],
+              let index = reading.segments.firstIndex(where: { $0.id == id }),
               let current = position(of: owner),
               !reading.started.contains(index),
               index > current.segment || (index == current.segment && current.offset == 0)
         else { return false }
-        reading.segments[index] = segment
-        if owner == loaded, generating?.segment == index { cancelGeneration() }
-        reading.audio[index] = nil
-        reading.durations[index] = nil
+        // A synthesis at or after this place is for an index that is about to move.
+        if owner == loaded, let generating, generating.segment >= index { cancelGeneration() }
+        reading.segments.replaceSubrange(index...index, with: replacement)
+        let shift = replacement.count - 1
+        func moved<Value>(_ values: [Int: Value]) -> [Int: Value] {
+            Dictionary(uniqueKeysWithValues: values.compactMap { key, value in
+                key == index ? nil : (key > index ? key + shift : key, value)
+            })
+        }
+        reading.audio = moved(reading.audio)
+        reading.durations = moved(reading.durations)
+        reading.started = Set(reading.started.map { $0 > index ? $0 + shift : $0 })
         guard owner == loaded else { return true }
-        if slices.contains(where: { $0.segment == index }) {
+        if next.segment > index || slices.contains(where: { $0.segment >= index }) {
             restart(at: current)
         } else {
             if next.segment == index { next.offset = 0 }
@@ -287,6 +302,7 @@ public final class Player {
         cancelGeneration()
         queue += 1
         running = false
+        waiting = nil
         loaded = nil
         output.flush()
         output.release()
@@ -331,6 +347,7 @@ public final class Player {
         output.flush()
         slices = []
         queuedEnd = 0
+        waiting = nil
         next = target
         if let loaded, let reading = readings[loaded], reading.announced != target.segment || target.offset == 0 {
             reading.announced = nil
@@ -380,6 +397,7 @@ public final class Player {
         slices.removeAll { $0.end <= clock }
         fillQueue(reading)
         discardPlayed(reading)
+        waitForWords(reading)
         generate(reading)
 
         pumping = false
@@ -396,6 +414,27 @@ public final class Player {
             reading.started.insert(slice.segment)
             onSegmentStart?(owner, slice.segment, reading.segments[slice.segment])
         }
+    }
+
+    /// Counts the silence at a pending segment, and after `rewriteWait` settles
+    /// on the words it already has.
+    private func waitForWords(_ reading: Reading) {
+        let index = next.segment
+        guard running, slices.isEmpty, index < reading.segments.count, reading.segments[index].pending else {
+            waiting = nil
+            return
+        }
+        guard let waiting, waiting.segment == index else {
+            waiting = (index, now())
+            // The silence is wanted, so it is not counted as a gap.
+            queuedEnd = 0
+            return
+        }
+        guard now() - waiting.since >= Self.rewriteWait else { return }
+        self.waiting = nil
+        reading.segments[index].pending = false
+        // What is about to be read can no longer be replaced.
+        reading.started.insert(index)
     }
 
     private func fillQueue(_ reading: Reading) {
@@ -446,7 +485,11 @@ public final class Player {
 
     private func generate(_ reading: Reading) {
         var wanted = next.segment
-        while wanted < reading.segments.count, reading.audio[wanted]?.complete == true { wanted += 1 }
+        // No audio is made for a pending segment: its words are expected to change.
+        while wanted < reading.segments.count,
+              reading.segments[wanted].pending || reading.audio[wanted]?.complete == true {
+            wanted += 1
+        }
         guard wanted < reading.segments.count else { return }
         if let generating {
             // Only interrupt for audio that playback is waiting on.

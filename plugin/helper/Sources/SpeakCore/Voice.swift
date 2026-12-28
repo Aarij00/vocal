@@ -6,12 +6,15 @@ public struct Segment: Equatable, Sendable {
     /// Start and end of this piece in the original reply, in UTF-16 units.
     public var start: Int
     public var end: Int
+    /// Better words are on their way: `text` is what to read if they do not come.
+    public var pending: Bool
 
-    public init(id: String, text: String, start: Int, end: Int) {
+    public init(id: String, text: String, start: Int, end: Int, pending: Bool = false) {
         self.id = id
         self.text = text
         self.start = start
         self.end = end
+        self.pending = pending
     }
 }
 

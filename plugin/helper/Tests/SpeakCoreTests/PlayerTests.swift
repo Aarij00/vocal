@@ -112,7 +112,7 @@ import Testing
         start(first, second, third)
         h.run(0.5)
         // The third has not reached the output yet.
-        #expect(h.player.replace(Segment(id: "2", text: "rewritten third one.", start: 0, end: 0), for: "a"))
+        #expect(h.player.replace("2", with: [Segment(id: "2", text: "rewritten third one.", start: 0, end: 0)], for: "a"))
         h.run(8)
         #expect(h.output.heard == samples(first) + samples(second) + samples("rewritten third one."))
     }
@@ -121,7 +121,7 @@ import Testing
         start(first, second)
         h.run(1.5)
         // By now the start of the second is queued behind the first.
-        #expect(h.player.replace(Segment(id: "1", text: "rewritten second.", start: 0, end: 0), for: "a"))
+        #expect(h.player.replace("1", with: [Segment(id: "1", text: "rewritten second.", start: 0, end: 0)], for: "a"))
         h.run(5)
         #expect(h.output.heard == samples(first) + samples("rewritten second."))
     }
@@ -130,11 +130,11 @@ import Testing
         start(first, second)
         h.run(2.5)
         let late = { (id: String) in Segment(id: id, text: "too late now.", start: 0, end: 0) }
-        #expect(!h.player.replace(late("1"), for: "a"))
-        #expect(!h.player.replace(late("0"), for: "a"))
+        #expect(!h.player.replace("1", with: [late("1")], for: "a"))
+        #expect(!h.player.replace("0", with: [late("0")], for: "a"))
         h.player.back("a")
         h.player.back("a")
-        #expect(!h.player.replace(late("1"), for: "a"))
+        #expect(!h.player.replace("1", with: [late("1")], for: "a"))
         #expect(!h.voice.texts.contains("too late now."))
     }
 
@@ -396,7 +396,7 @@ import Testing
         start(first, second)
         h.run(0.5)
         start(third, for: "b")
-        #expect(h.player.replace(Segment(id: "1", text: "rewritten second.", start: 0, end: 0), for: "a"))
+        #expect(h.player.replace("1", with: [Segment(id: "1", text: "rewritten second.", start: 0, end: 0)], for: "a"))
         h.run(3)
         h.output.clearHeard()
         h.player.resume("a")

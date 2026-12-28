@@ -124,6 +124,29 @@ final class Fixture {
         #expect(f.h.player.state(of: "a") == .reading)
     }
 
+    @Test func oneSegmentIsReplacedByTwo() async throws {
+        let f = try Fixture(testControl: true)
+        let table: [String: Any] = [
+            "id": "r1", "finishedAt": 1,
+            "segments": [["id": "s0", "text": "a plain table.", "start": 0, "end": 9, "pending": true]],
+        ]
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": table])
+        f.service.press(.toggle)
+        f.h.run(0.5)
+        #expect(f.h.voice.texts.isEmpty)
+        let answer = await f.post("/replace", [
+            "session": "a", "replyId": "r1", "segmentId": "s0",
+            "segments": [
+                ["id": "s0.0", "text": "One sentence.", "start": 0, "end": 9],
+                ["id": "s0.1", "text": "Another one.", "start": 0, "end": 9],
+            ],
+        ])
+        #expect(answer?.body["replaced"] as? Bool == true)
+        #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s0.1"])
+        f.h.run(4)
+        #expect(f.h.voice.texts == ["One sentence.", "Another one."])
+    }
+
     @Test func anotherVersionIsRefusedAndCanStillStopTheProgram() async throws {
         let f = try Fixture()
         let hello = await f.post("/hello", ["version": programVersion + 1, "session": "a"])

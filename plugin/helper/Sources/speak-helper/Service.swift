@@ -4,7 +4,7 @@ import SpeakCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 1
+let programVersion = 2
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -13,8 +13,11 @@ struct Message: Decodable {
         var text: String
         var start: Int
         var end: Int
+        var pending: Bool?
 
-        var segment: Segment { Segment(id: id, text: text, start: start, end: end) }
+        var segment: Segment {
+            Segment(id: id, text: text, start: start, end: end, pending: pending ?? false)
+        }
     }
 
     struct Answer: Decodable {
@@ -32,7 +35,8 @@ struct Message: Decodable {
     var discard: Bool?
     var reply: Answer?
     var replyId: String?
-    var segment: Piece?
+    var segmentId: String?
+    var segments: [Piece]?
     var settings: Settings?
     var seen: String?
     var command: String?
@@ -277,8 +281,11 @@ final class Service {
         case "/reply":
             if let answer = message.reply { sessions.setReply(answer.reply, for: id) }
         case "/replace":
-            guard let segment = message.segment, let replyId = message.replyId else { break }
-            ok(["known": true, "replaced": sessions.replace(segment.segment, inReply: replyId, of: id)])
+            guard let segmentId = message.segmentId, let pieces = message.segments,
+                  let replyId = message.replyId
+            else { break }
+            let replaced = sessions.replace(segmentId, with: pieces.map(\.segment), inReply: replyId, of: id)
+            ok(["known": true, "replaced": replaced])
             return
         case "/forget":
             sessions.forgetReply(of: id)

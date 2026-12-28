@@ -166,10 +166,27 @@ final class Clock {
         h.run(0.2)
         sessions.setReply(Reply(id: "r2", finishedAt: 2, segments: segments(first, second)), for: "a")
         // Aimed at the reply being read, which is no longer the latest.
-        #expect(sessions.replace(changed, inReply: "r1", of: "a"))
+        #expect(sessions.replace("1", with: [changed], inReply: "r1", of: "a"))
         #expect(sessions.reply(of: "a")?.segments[1].text == second)
         h.run(6)
         #expect(h.voice.texts.contains(third))
+    }
+
+    @Test func aSegmentReplacedByTwoIsReplacedInTheReplyAndTheReading() {
+        open("a")
+        sessions.setReply(Reply(id: "r1", finishedAt: 1, segments: segments(first, second)), for: "a")
+        sessions.setFocus(true, at: 1, for: "a")
+        let two = [
+            Segment(id: "1.0", text: third, start: 1, end: 2),
+            Segment(id: "1.1", text: "and a fourth line.", start: 1, end: 2),
+        ]
+        press()
+        h.run(0.2)
+        #expect(sessions.replace("1", with: two, inReply: "r1", of: "a"))
+        #expect(sessions.reply(of: "a")?.segments.map(\.id) == ["0", "1.0", "1.1"])
+        #expect(!sessions.replace("1", with: two, inReply: "r1", of: "a"))
+        h.run(10)
+        #expect(h.output.heard.count == (first + third + "and a fourth line.").count * 100)
     }
 
     @Test func clearingTheConversationForgetsTheReply() {
