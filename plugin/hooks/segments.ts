@@ -413,7 +413,9 @@ function sentences(chars: Ch[]): Ch[][] {
       if (/^[a-z]/.test(following) && !chars[next]!.code) continue
       if (text[at] === '.') {
         const word = /[\p{L}.]*$/u.exec(text.slice(0, at))![0].replace(/^\./, '').toLowerCase()
-        if (/^(e\.g|i\.e|vs|cf|approx|mr|mrs|ms|dr|prof)$/.test(word)) continue
+        if (/^(e\.g|i\.e|vs|cf|approx|mr|mrs|dr|prof)$/.test(word)) continue
+        // "ms" is also milliseconds. The title is written "Ms." before a name.
+        if (word === 'ms' && text.slice(at - 2, at) === 'Ms' && /^\p{Lu}/u.test(following)) continue
         if (/^(no|fig)$/.test(word) && /^\d/.test(following)) continue
         if (/^[ap]\.m$/.test(word) && /^[A-Z]{2,4}\b/.test(following)) continue
       }

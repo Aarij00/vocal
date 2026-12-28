@@ -74,6 +74,11 @@ test('abbreviations, versions, decimals and times do not split', async () => {
   }
 })
 
+test('"ms." ends a sentence, and "Ms." before a name does not', async () => {
+  expect(texts('The call took 500 ms. Then it retried.')).toEqual(['The call took 500 ms.', 'Then it retried.'])
+  expect(texts('Ask Ms. Lee about it.')).toEqual(['Ask Ms. Lee about it.'])
+})
+
 test('sentences are split, one segment each', async () => {
   expect(texts('It failed. Why? Look here! Done.')).toEqual(['It failed.', 'Why?', 'Look here!', 'Done.'])
   expect(texts('It ran etc. Then it stopped.')).toEqual(['It ran etc.', 'Then it stopped.'])
