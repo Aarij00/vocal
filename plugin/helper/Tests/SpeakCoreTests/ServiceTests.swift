@@ -238,3 +238,12 @@ final class Fixture {
         #expect(state?.body["playing"] as? String == "a")
     }
 }
+
+@Suite struct VersionTests {
+    @Test func thePluginAndTheProgramAgreeOnTheVersion() throws {
+        let plugin = URL(fileURLWithPath: #filePath)
+            .appendingPathComponent("../../../../hooks/helper.ts").standardized
+        let text = try String(contentsOf: plugin, encoding: .utf8)
+        #expect(text.contains("export const PROGRAM = \(programVersion)\n"))
+    }
+}

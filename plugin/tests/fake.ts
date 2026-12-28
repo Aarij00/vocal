@@ -1,0 +1,100 @@
+// A stand-in for everything outside the plugin: the files, the processes and the
+// Mac program at the other end of the socket.
+
+import { mock } from 'claude-code/testing'
+
+// The kit runs tests where timers exist; the mod's own types have none.
+declare const setTimeout: (fn: () => void, ms: number) => unknown
+
+export type Request = { route: string; body: any; socketPath: string }
+
+export function world(on: any, options: { built?: boolean; version?: number; theirs?: number; tools?: boolean; home?: string } = {}) {
+  const state = {
+    built: options.built ?? true,
+    version: options.version ?? 1,
+    /** The version of the program that is running, or 0 when none is. */
+    running: options.theirs ?? 1,
+    tools: options.tools ?? true,
+    requests: [] as Request[],
+    runs: [] as (readonly string[])[],
+    writes: [] as { path: string; content: string }[],
+    messages: [] as string[],
+    hookEnvCalls: 0,
+    reading: { state: 'idle' } as Record<string, string>,
+    problems: [] as string[],
+  }
+  const clock = mock.clock(on, { now: 1000 })
+  mock.env(on, { HOME: options.home ?? '/Users/me' })
+  const done = (value: unknown) => ({ value })
+  const ran = (exitCode: number, stdout = '') => done({ exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+
+  on('session.start', () => ({ cwd: '/work' }))
+  on('session.end', () => ({ sessionId: 's' }))
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  on('command.register', () => done(undefined))
+  on('session.id', () => done('session-1'))
+  on('ui.log', (_: any, e: any) => (state.messages.push(e.text), done(undefined)))
+  on('ui.toast', () => done(undefined))
+  on('process.hookEnv', () => (state.hookEnvCalls++, done({ CLAUDE_PLUGIN_DATA: '/data' })))
+  on('fs.exists', () => done(state.built))
+  on('fs.read', () => done(JSON.stringify({ version: state.version })))
+  on('fs.write', (_: any, e: any) => {
+    state.writes.push({ path: e.path, content: e.text })
+    state.version = JSON.parse(e.text).version
+    state.built = true
+    return done(undefined)
+  })
+  on('process.run', (_: any, e: any) => {
+    const argv: string[] = e.argv
+    state.runs.push(argv)
+    if (argv[0] === '/usr/bin/xcode-select') return ran(state.tools ? 0 : 2)
+    if (argv[1] === '--start') {
+      if (!state.running) state.running = 1
+      return ran(0)
+    }
+    return ran(0, argv.includes('--show-bin-path') ? '/data/build/release\n' : '')
+  })
+  on('http.fetch', async (_: any, e: any) => {
+    const route = e.url.replace('http://speak', '')
+    const body = JSON.parse(e.init.body)
+    if (!state.running) return { deny: 'connect ENOENT' }
+    state.requests.push({ route, body, socketPath: e.init.socketPath })
+    const answer = (status: number, value: unknown) => done({ status, ok: status === 200, headers: {}, text: JSON.stringify(value) })
+    if (route === '/shutdown') {
+      state.running = 0
+      return answer(200, {})
+    }
+    if (body.version !== state.running) return answer(409, { version: state.running })
+    if (route === '/hello') {
+      const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
+      return answer(200, { version: 1, problems: state.problems, keys, voice: 'Samantha', speed: 1, sessions: 1 })
+    }
+    if (route === '/watch') {
+      // Held, as the program holds it, until there is something else to say.
+      if (body.seen === state.reading.state) await clock.sleep(25000)
+      return answer(200, { known: true, seen: state.reading.state, ...state.reading })
+    }
+    return answer(200, { known: true })
+  })
+
+  const sent = (route: string) => state.requests.filter(request => request.route === route)
+  return { state, clock, sent }
+}
+
+/** Waits for work the plugin does without anything waiting on it. */
+export async function until(condition: () => boolean, what = 'the plugin') {
+  for (let i = 0; i < 400; i++) {
+    if (condition()) return
+    await new Promise<void>(resolve => setTimeout(resolve, 5))
+  }
+  throw new Error(`timed out waiting for ${what}`)
+}
+
+export const pause = () => new Promise<void>(resolve => setTimeout(resolve, 80))
+
+export const START = { cwd: '/work', surface: 'terminal', isInteractive: true } as const
+
+export const answered = (answer: string, more: Record<string, unknown> = {}) =>
+  ({ turnId: 't', reason: 'answer', answer, durationMs: 1, isAborted: false, ...more }) as any

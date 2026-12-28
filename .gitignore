@@ -4,3 +4,5 @@ Package.resolved
 *.xcodeproj
 DerivedData/
 .DS_Store
+plugin/.claude-plugin/types/
+plugin/tsconfig.json

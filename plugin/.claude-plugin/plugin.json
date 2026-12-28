@@ -1,0 +1,59 @@
+{
+  "name": "speak",
+  "version": "0.2.0",
+  "description": "Press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
+  "author": { "name": "Aarij Ashar" },
+  "engines": { "claude-code": ">=2.1.358" },
+  "userConfig": {
+    "voice": {
+      "type": "string",
+      "title": "Voice",
+      "description": "The name of a Mac voice, such as Samantha. Empty uses the system voice.",
+      "default": ""
+    },
+    "speed": {
+      "type": "number",
+      "title": "Starting speed",
+      "description": "Playback speed from 0.5 to 3.",
+      "default": 1,
+      "min": 0.5,
+      "max": 3
+    },
+    "key_toggle": {
+      "type": "string",
+      "title": "Shortcut: read, pause, resume",
+      "description": "Written like option+r, ctrl+option+space or f5. Empty keeps the default; /speak-check shows the keys in use.",
+      "default": ""
+    },
+    "key_stop": {
+      "type": "string",
+      "title": "Shortcut: stop",
+      "description": "Empty keeps the default.",
+      "default": ""
+    },
+    "key_back": {
+      "type": "string",
+      "title": "Shortcut: back one sentence",
+      "description": "Empty keeps the default.",
+      "default": ""
+    },
+    "key_forward": {
+      "type": "string",
+      "title": "Shortcut: forward one sentence",
+      "description": "Empty keeps the default.",
+      "default": ""
+    },
+    "key_slower": {
+      "type": "string",
+      "title": "Shortcut: slower",
+      "description": "Empty keeps the default.",
+      "default": ""
+    },
+    "key_faster": {
+      "type": "string",
+      "title": "Shortcut: faster",
+      "description": "Empty keeps the default.",
+      "default": ""
+    }
+  }
+}
