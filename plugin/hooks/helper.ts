@@ -7,6 +7,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { rewriteReport } from './replacements'
 import type { Segment } from './segments'
 
 type $ = EngineInterface
@@ -262,6 +263,23 @@ export async function finished($: $, reply: Reply) {
   await tell($, '/reply', { reply })
 }
 
+/**
+ * Puts `replacement` where a pending segment was, here and in the program. An
+ * empty one says that nothing is coming, so the original is read without
+ * waiting. The program ignores it for a segment already being read.
+ */
+export async function replaceSegment($: $, replyId: string, original: Segment, replacement: Segment[]) {
+  const segments = replacement.length ? replacement : [{ ...original, pending: false }]
+  // Kept current, for a program that has to be given the reply again.
+  if (latest?.id === replyId) {
+    const at = latest.segments.findIndex(segment => segment.id === original.id)
+    if (at >= 0) {
+      latest = { ...latest, segments: [...latest.segments.slice(0, at), ...segments, ...latest.segments.slice(at + 1)] }
+    }
+  }
+  await tell($, '/replace', { replyId, segmentId: original.id, segments })
+}
+
 /** The conversation was cleared or swapped: there is no last reply. */
 export async function forget($: $) {
   latest = null
@@ -309,6 +327,7 @@ export async function check($: $): Promise<string> {
       ? 'Focus: this terminal has not reported focus yet (switch to another window and back; in tmux, turn on focus-events)'
       : `Focus: this terminal reports it (now ${focus})`,
   )
+  lines.push(rewriteReport())
   const { program, socket } = await locate($)
   lines.push(`Program file: ${program}`)
   lines.push(`Socket: ${socket}`)
