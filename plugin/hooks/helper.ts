@@ -285,7 +285,7 @@ export async function replaceSegment($: $, replyId: string, originals: Segment[]
   const first = originals[0]!
   const segments = replacement.length ? replacement : [{ ...first, pending: false }]
   // Before the program has them, so that it never names a segment not yet known.
-  moved(replyId, segments)
+  moved(replyId, first.id, segments)
   // Kept current, for a program that has to be given the reply again.
   if (latest?.id === replyId) {
     const at = latest.segments.findIndex(segment => segment.id === first.id)

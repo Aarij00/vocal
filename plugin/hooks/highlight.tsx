@@ -86,12 +86,12 @@ export function track(replyId: string, answer: string, segments: readonly Segmen
   }
 }
 
-/** Notes where segments that took another's place are: a rewrite's sentences. */
-export function moved(replyId: string, segments: readonly Segment[]) {
+/** Notes where the segments that took the place of `replaced` and what follows it are. */
+export function moved(replyId: string, replaced: string, segments: readonly Segment[]) {
   const reply = replies.get(replyId)
   if (!reply) return
   for (const { id, start, end } of segments) reply.segments.set(id, { start, end })
-  if (segments[0]?.id === `${reply.first}.0`) reply.first = segments[0].id
+  if (replaced === reply.first) reply.first = segments[0]?.id
 }
 
 /** The conversation is gone. */
