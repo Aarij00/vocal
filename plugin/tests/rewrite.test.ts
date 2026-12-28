@@ -23,10 +23,10 @@ test('the reply is sent as numbered parts, with code and tables as written', asy
   const md = '## Results\n\nSet `MAX_RETRY_COUNT` to 3.\n\n' + CODE
   const prompt = userPrompt(md, toSegments(md))
   expect(prompt.startsWith('<reply>\n[1] Results\n[2] Set max retry count to 3.')).toBe(true)
-  expect(prompt).toContain('    (written: Set `MAX_RETRY_COUNT` to 3.)')
+  expect(prompt).toContain('    on screen: Set `MAX_RETRY_COUNT` to 3.')
   expect(prompt).toContain('[4] CODE\n```js\nconst a = 1\nconst b = 2\n```\n[end of 4]')
   // A heading differs from what is spoken only by its marks.
-  expect(prompt).not.toContain('(written: ## Results)')
+  expect(prompt).not.toContain('on screen: ## Results')
 })
 
 test('a reply cannot close the part that marks it as material', async () => {
