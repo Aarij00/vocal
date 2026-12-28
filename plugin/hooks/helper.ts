@@ -151,6 +151,7 @@ export async function tell($: $, route: string, body: Record<string, unknown> = 
 /** Starts the program. Any number of sessions can ask at once; one copy results. */
 export async function start($: $) {
   const { run, program, options } = await locate($)
+  if (ended) return
   await $.process.run([program, '--start', '--dir', run, ...options], { timeoutMs: 20000 })
 }
 
@@ -239,7 +240,9 @@ export async function connect($: $) {
       reading = { state: 'idle' }
       failures += 1
       try {
-        if ((await installed($)) === 'ready') await start($)
+        // The session can end during any of these waits, and one that is ending
+        // must not leave a program running.
+        if ((await installed($)) === 'ready' && !ended) await start($)
       } catch {
         // Tried again after the wait.
       }

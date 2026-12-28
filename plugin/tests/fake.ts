@@ -29,6 +29,10 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     model: { text: 'NONE' } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     /** What the program says to a replacement. */
     taken: true,
+    /** Requests that found no program, and what a look at the files then waits for. */
+    refused: 0,
+    hold: undefined as Promise<void> | undefined,
+    held: 0,
   }
   const clock = mock.clock(on, { now: 1000 })
   mock.env(on, { HOME: options.home ?? '/Users/me' })
@@ -53,7 +57,13 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   on('ui.log', (_: any, e: any) => (state.messages.push(e.text), done(undefined)))
   on('ui.toast', () => done(undefined))
   on('process.hookEnv', () => (state.hookEnvCalls++, done({ CLAUDE_PLUGIN_DATA: '/data' })))
-  on('fs.exists', () => done(state.built))
+  on('fs.exists', async () => {
+    if (state.hold && state.refused) {
+      state.held++
+      await state.hold
+    }
+    return done(state.built)
+  })
   on('fs.read', () => done(JSON.stringify({ version: state.version })))
   on('fs.write', (_: any, e: any) => {
     state.writes.push({ path: e.path, content: e.text })
@@ -74,7 +84,10 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   on('http.fetch', async (_: any, e: any) => {
     const route = e.url.replace('http://speak', '')
     const body = JSON.parse(e.init.body)
-    if (!state.running) return { deny: 'connect ENOENT' }
+    if (!state.running) {
+      state.refused++
+      return { deny: 'connect ENOENT' }
+    }
     state.requests.push({ route, body, socketPath: e.init.socketPath })
     const answer = (status: number, value: unknown) => done({ status, ok: status === 200, headers: {}, text: JSON.stringify(value) })
     if (route === '/shutdown') {
