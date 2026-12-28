@@ -2,8 +2,9 @@
 
 import { expect, test } from 'claude-code/testing'
 
+import { PROGRAM } from '../hooks/helper'
 import { toSegments } from '../hooks/segments'
-import { START, answered, pause, until, world } from './fake'
+import { START, answered, pause, typed, until, world } from './fake'
 
 const REPLY = 'Done. I changed `MAX_RETRY_COUNT` in the config.\n\n```\na\nb\n```\n'
 
@@ -80,7 +81,7 @@ test('after an update that needs no new program, reading works with no message',
 
 test('setup without the developer tools says how to get them and changes nothing', async ($, on) => {
   const { state } = world(on, { built: false, tools: false })
-  const answer = await $.command.run({ command: 'speak-setup', args: '' })
+  const answer = await $.command.run(typed('speak-setup'))
   expect(answer.text).toContain('xcode-select --install')
   expect(answer.text).toContain('Nothing was changed')
   expect(state.runs).toEqual([['/usr/bin/xcode-select', '--print-path']])
@@ -91,23 +92,23 @@ test('setup without the developer tools says how to get them and changes nothing
 test('setup builds into the data folder, installs, starts and says which key', async ($, on) => {
   const { state } = world(on, { built: false })
   state.running = 0
-  const answer = await $.command.run({ command: 'speak-setup', args: '' })
+  const answer = await $.command.run(typed('speak-setup'))
   expect(answer.text).toBe('The reader is installed and running. Press Option+R to hear the last reply.')
   const build = state.runs.find(argv => argv.includes('build'))!
   expect(build).toContain('/data/build')
-  expect(state.writes).toEqual([{ path: '/data/installed.json', content: '{"version":1}' }])
+  expect(state.writes).toEqual([{ path: '/data/installed.json', content: `{"version":${PROGRAM}}` }])
   expect(state.runs.at(-1)).toEqual(['/data/bin/speak-helper', '--start', '--dir', '/Users/me/.claude-speak'])
 })
 
 test('the check says what works and what is missing', async ($, on) => {
   const { state } = world(on, { built: false, tools: false })
-  const missing = await $.command.run({ command: 'speak-check', args: '' })
+  const missing = await $.command.run(typed('speak-check'))
   expect(missing.text).toContain('Apple developer tools: missing')
   expect(missing.text).toContain('Program: not built')
   expect(missing.text).toContain('Running: no')
   state.built = state.tools = true
   state.problems = ['"banana" is not a usable shortcut for Stop, so Option+X is used.']
-  const working = await $.command.run({ command: 'speak-check', args: '' })
+  const working = await $.command.run(typed('speak-check'))
   expect(working.text).toContain('Program: built')
   expect(working.text).toContain('read/pause Option+R')
   expect(working.text).toContain('Problem: "banana"')
@@ -126,7 +127,7 @@ test(
       speed: 1.5,
       keys: { toggle: 'f5', stop: 'banana', back: '', forward: '', slower: '', faster: '' },
     })
-    await $.command.run({ command: 'speak-check', args: '' })
+    await $.command.run(typed('speak-check'))
     expect(state.messages).toEqual(state.problems)
   },
 )

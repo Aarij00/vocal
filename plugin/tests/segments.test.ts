@@ -6,10 +6,54 @@ const texts = (md: string): string[] => toSegments(md).map(s => s.text)
 const kinds = (md: string): string[] => toSegments(md).map(s => s.kind)
 const source = (md: string, s: Segment): string => md.slice(s.start, s.end)
 
-test('AE4: the path stays whole and the name becomes words', async () => {
+test('AE4: the path becomes its file name and the name becomes words', async () => {
   expect(texts('Set `MAX_RETRY_COUNT` in `/Users/me/app/config.ts`')).toEqual([
-    'Set max retry count in /Users/me/app/config.ts',
+    'Set max retry count in config.ts',
   ])
+})
+
+test('R8: a file path is spoken as its file name and line', async () => {
+  const cases = [
+    ['/Users/x/app/src/client.ts:42', 'client.ts, line 42'],
+    ['client.ts:42:7', 'client.ts, line 42'],
+    ['src/a.ts:10-20', 'a.ts, lines 10 to 20'],
+    ['~/.config/app.json', 'app.json'],
+    ['src/upload/', 'upload'],
+    ['./scripts/run.sh', 'run.sh'],
+    ['/Users/me/app', 'app'],
+    ['src/upload/__tests__/client.test.ts:7', 'client.test.ts, line 7'],
+    ['node_modules/@types/node/index.d.ts', 'index.d.ts'],
+  ] as const
+  for (const [path, said] of cases) {
+    expect(texts(`Look at ${path} now.`)).toEqual([`Look at ${said} now.`])
+    expect(texts(`Look at \`${path}\`, then stop.`)).toEqual([`Look at ${said}, then stop.`])
+    expect(texts(`Look (in ${path}).`)).toEqual([`Look (in ${said}).`])
+  }
+  const md = 'See src/a.ts:3.'
+  expect(source(md, toSegments(md)[0]!)).toBe(md)
+  expect(texts('| File |\n|---|\n| src/upload/client.ts:42 |')).toEqual(['File: client.ts, line 42.'])
+})
+
+test('R8: what is not a file path is left as written', async () => {
+  for (const one of [
+    'Read https://example.com/a/b.ts:4 or www.example.com/docs/a.html today.',
+    'See github.com/owner/repo/blob/main/a.ts for it.',
+    'Install @scope/name or owner/repo first.',
+    'It is up and/or down 24/7 over TCP/IP, e.g./i.e. always.',
+    'Due 12/28/2026, about 1/2 done, with input/output and read/write/run.',
+    'Type /speak-check or /tmp at 3:45 and call /api/v1/users.',
+    'The server is on localhost:3000 or example.com:8080 now.',
+    'Keep client.ts/server.ts in step.',
+  ]) {
+    expect(texts(one)).toEqual([one])
+  }
+})
+
+test('R8: commands and one-line code blocks keep their paths', async () => {
+  expect(texts('Run `cat src/a.ts` or `rm -rf /Users/me/app/dist` first.')).toEqual([
+    'Run cat src/a.ts or rm -rf /Users/me/app/dist first.',
+  ])
+  expect(texts('```\nnode /Users/me/app/run.js\n```')).toEqual(['node /Users/me/app/run.js'])
 })
 
 test('formatting symbols are not spoken', async () => {
@@ -37,12 +81,12 @@ test('sentences are split, one segment each', async () => {
 
 test('file paths and web addresses are never split', async () => {
   const md = 'Open src/upload/client.test.ts:42 and https://example.com/a.b/c?d=1.2 now. Next.'
-  expect(texts(md)).toEqual(['Open src/upload/client.test.ts:42 and https://example.com/a.b/c?d=1.2 now.', 'Next.'])
+  expect(texts(md)).toEqual(['Open client.test.ts, line 42 and https://example.com/a.b/c?d=1.2 now.', 'Next.'])
 })
 
 test('__tests__ in a path is not bold', async () => {
   const md = 'The test is in src/upload/__tests__/client.test.ts, next to src/__init__.py.'
-  expect(texts(md)).toEqual(['The test is in src/upload/tests/client.test.ts, next to src/init.py.'])
+  expect(texts(md)).toEqual(['The test is in client.test.ts, next to init.py.'])
   expect(texts('Globs src/*.ts and lib/*.js stay.')).toEqual(['Globs src/*.ts and lib/*.js stay.'])
 })
 
@@ -66,14 +110,14 @@ test('symbols in short code are spoken by meaning', async () => {
 
 test('paths and shell commands are left as written', async () => {
   expect(texts('Run `npm test -- --grep "upload" && git status` in `~/.config/app.json`')).toEqual([
-    'Run npm test -- --grep "upload" && git status in ~/.config/app.json',
+    'Run npm test -- --grep "upload" && git status in app.json',
   ])
 })
 
 test('a labelled link is spoken by its label and a bare address in full', async () => {
   const md = 'See [the docs](https://example.com/a_(b)?v=2) or https://example.com/x.'
   expect(texts(md)).toEqual(['See the docs or https://example.com/x.'])
-  expect(source(md, toSegments(md)[0])).toBe(md)
+  expect(source(md, toSegments(md)[0]!)).toBe(md)
 })
 
 test('headings are their own sentence', async () => {
@@ -88,19 +132,19 @@ test('one-line code is exact, two lines need a rewrite', async () => {
   ])
   const two = toSegments('```js\nconst a = 1\nconst b = 2\n```')
   expect(two.length).toBe(1)
-  expect(two[0].needsRewrite).toBe(true)
-  expect(two[0].text).toContain('const a = 1')
-  expect(two[0].text).toContain('const b = 2')
+  expect(two[0]!.needsRewrite).toBe(true)
+  expect(two[0]!.text).toContain('const a = 1')
+  expect(two[0]!.text).toContain('const b = 2')
 })
 
 test('a table is one segment that contains every cell with its column', async () => {
   const md = '| File size | Before | Status |\n|:--|:-:|---|\n| 2 MB | 1.4 s | ✅ Pass |\n| 12 MB | a \\| b | ✅ |'
   const out = toSegments(md)
   expect(out.length).toBe(1)
-  expect(out[0].kind).toBe('table')
-  expect(out[0].needsRewrite).toBe(true)
-  expect(out[0].text).toBe('File size: 2 MB. Before: 1.4 s. Status: Pass. File size: 12 MB. Before: a | b. Status: yes.')
-  expect(source(md, out[0])).toBe(md)
+  expect(out[0]!.kind).toBe('table')
+  expect(out[0]!.needsRewrite).toBe(true)
+  expect(out[0]!.text).toBe('File size: 2 MB. Before: 1.4 s. Status: Pass. File size: 12 MB. Before: a | b. Status: yes.')
+  expect(source(md, out[0]!)).toBe(md)
 })
 
 test('a fence inside a list item, with tildes, or never closed is recognised', async () => {
@@ -111,7 +155,7 @@ test('a fence inside a list item, with tildes, or never closed is recognised', a
   expect(texts('~~~\n```\nx\n~~~\nAfter.')).toEqual(['```\nx', 'After.'])
   const open = 'Look:\n```\nline one\nline two. Still code.'
   expect(kinds(open)).toEqual(['prose', 'code'])
-  expect(source(open, toSegments(open)[1])).toBe('```\nline one\nline two. Still code.')
+  expect(source(open, toSegments(open)[1]!)).toBe('```\nline one\nline two. Still code.')
 })
 
 test('check boxes, nested lists and ordered numbers', async () => {
@@ -135,7 +179,7 @@ test('a very long sentence splits only at a natural break', async () => {
   const out = toSegments(md)
   expect(out.length > 1).toBe(true)
   for (const s of out.slice(0, -1)) expect(s.text.endsWith(',')).toBe(true)
-  expect(out.map(s => s.text).join(' ')).toBe(md.replace(/user_table/g, 'user table'))
+  expect(out.map(s => s.text).join(' ')).toBe(md.replace(/user_table/g, 'user table').replace(/\/a\//g, ''))
 })
 
 test('the same sentence twice gets its own position', async () => {
@@ -168,6 +212,8 @@ function proseWords(md: string): string[] {
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/\]\([^)\s]*\)/g, ']')
     .replace(/\[[ x]\]/g, ' ')
+    // Only the file name of a path is spoken.
+    .replace(/(?<![\w/:])[~.]?(?:[\w.-]*\/)+(?=[\w-]+(?:\.\w+)+)/g, '')
   return words(kept)
 }
 
@@ -175,7 +221,7 @@ function words(s: string): string[] {
   return s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? []
 }
 
-for (const [name, md] of [['upload fix', uploadFix], ['empty report', emptyReport]]) {
+for (const [name, md] of [['upload fix', uploadFix], ['empty report', emptyReport]] as const) {
   test(`sample reply ${name}: no prose word is lost and positions hold`, async () => {
     const out = toSegments(md)
     const spoken = words(out.filter(s => s.kind === 'prose').map(s => s.text).join(' '))

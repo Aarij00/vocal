@@ -2,7 +2,8 @@
 
 import { expect, test } from 'claude-code/testing'
 
-import { START, answered, pause, until, world } from './fake'
+import { PROGRAM } from '../hooks/helper'
+import { START, answered, pause, typed, until, world } from './fake'
 
 const COMPOSER = { origin: { kind: 'composer' }, wait: false } as any
 
@@ -68,7 +69,7 @@ test('a program that stopped is started once and given the latest reply again', 
 
 test('an older program still running is stopped and the built one started', async ($, on) => {
   const { state, clock, sent } = world(on)
-  state.running = 0.5
+  state.running = PROGRAM - 0.5
   await $.session.start(START)
   await until(() => state.runs.some(argv => argv[1] === '--start'))
   expect(sent('/shutdown')).toHaveLength(1)
@@ -78,7 +79,7 @@ test('an older program still running is stopped and the built one started', asyn
 
 test('a newer program is left running and the user is told to restart', async ($, on) => {
   const { state, clock, sent } = world(on)
-  state.running = 2
+  state.running = PROGRAM + 1
   await $.session.start(START)
   await until(() => state.messages.length === 1)
   await clock.advance(2000)
@@ -89,6 +90,6 @@ test('a newer program is left running and the user is told to restart', async ($
 
 test('a socket path too long for macOS is refused', async ($, on) => {
   world(on, { home: `/Users/${'a'.repeat(100)}` })
-  const answer = await $.command.run({ command: 'speak-check', args: '' })
+  const answer = await $.command.run(typed('speak-check'))
   expect(answer.text).toContain('socket path is too long')
 })

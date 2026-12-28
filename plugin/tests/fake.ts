@@ -3,6 +3,8 @@
 
 import { mock } from 'claude-code/testing'
 
+import { PROGRAM } from '../hooks/helper'
+
 // The kit runs tests where timers exist; the mod's own types have none.
 declare const setTimeout: (fn: () => void, ms: number) => unknown
 
@@ -11,9 +13,9 @@ export type Request = { route: string; body: any; socketPath: string }
 export function world(on: any, options: { built?: boolean; version?: number; theirs?: number; tools?: boolean; home?: string } = {}) {
   const state = {
     built: options.built ?? true,
-    version: options.version ?? 1,
+    version: options.version ?? PROGRAM,
     /** The version of the program that is running, or 0 when none is. */
-    running: options.theirs ?? 1,
+    running: options.theirs ?? PROGRAM,
     tools: options.tools ?? true,
     requests: [] as Request[],
     runs: [] as (readonly string[])[],
@@ -51,7 +53,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     state.runs.push(argv)
     if (argv[0] === '/usr/bin/xcode-select') return ran(state.tools ? 0 : 2)
     if (argv[1] === '--start') {
-      if (!state.running) state.running = 1
+      if (!state.running) state.running = PROGRAM
       return ran(0)
     }
     return ran(0, argv.includes('--show-bin-path') ? '/data/build/release\n' : '')
@@ -69,7 +71,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     if (body.version !== state.running) return answer(409, { version: state.running })
     if (route === '/hello' || route === '/status') {
       const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
-      return answer(200, { version: 1, problems: state.problems, keys, voice: 'Samantha', speed: 1, sessions: 1 })
+      return answer(200, { version: PROGRAM, problems: state.problems, keys, voice: 'Samantha', speed: 1, sessions: 1 })
     }
     if (route === '/watch') {
       // Held, as the program holds it, until there is something else to say.
@@ -98,3 +100,6 @@ export const START = { cwd: '/work', surface: 'terminal', isInteractive: true } 
 
 export const answered = (answer: string, more: Record<string, unknown> = {}) =>
   ({ turnId: 't', reason: 'answer', answer, durationMs: 1, isAborted: false, ...more }) as any
+
+/** A command as the person types it. */
+export const typed = (command: string) => ({ command, args: '' }) as any

@@ -8,11 +8,12 @@ export type Segment = {
   start: number // offsets into the original reply (UTF-16 units), end exclusive
   end: number
   needsRewrite: boolean // true for tables and for code blocks of two or more lines
+  pending?: boolean // set on what is sent while its rewrite is on the way
 }
 
 type Line = { text: string; at: number }
 // One spoken character and the part of the reply it came from.
-type Ch = { c: string; s: number; e: number; code?: boolean }
+type Ch = { c: string; s: number; e: number; code?: boolean; command?: boolean }
 type Draft = Omit<Segment, 'id'>
 type Block = { lines: Line[]; start: number; lead: string; heading?: boolean; quote: number }
 
@@ -43,7 +44,7 @@ export function toSegments(markdown: string): Segment[] {
   }
 
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i]
+    let line = lines[i]!
 
     const quoteMark = QUOTE.exec(line.text)?.[0] ?? ''
     const quote = quoteMark.split('>').length - 1
@@ -68,20 +69,20 @@ export function toSegments(markdown: string): Segment[] {
     }
 
     const fence = FENCE.exec(line.text)
-    if (fence && !(fence[2][0] === '`' && fence[3].includes('`'))) {
+    if (fence && !(fence[2]![0] === '`' && fence[3]!.includes('`'))) {
       flush()
       const [, indent, marks] = fence
-      const closing = new RegExp(`^[ \\t]*${marks[0]}{${marks.length},}[ \\t]*$`)
+      const closing = new RegExp(`^[ \\t]*${marks![0]}{${marks!.length},}[ \\t]*$`)
       const body: string[] = []
-      const start = line.at + indent.length
+      const start = line.at + indent!.length
       let end = line.at + line.text.length
       while (++i < lines.length) {
-        const inner = lines[i].text
+        const inner = lines[i]!.text
         const mark = quote ? (QUOTE.exec(inner)?.[0] ?? '') : ''
         const content = inner.slice(mark.length)
-        end = lines[i].at + inner.length
+        end = lines[i]!.at + inner.length
         if (closing.test(content)) break
-        body.push(content.slice(Math.min(indent.length, content.length - content.trimStart().length)))
+        body.push(content.slice(Math.min(indent!.length, content.length - content.trimStart().length)))
       }
       out.push(...code(body, start, Math.min(end, markdown.length)))
       continue
@@ -91,8 +92,8 @@ export function toSegments(markdown: string): Segment[] {
     if (!block && !inList && /^( {4}|\t)/.test(line.text)) {
       const body = [line.text.replace(/^( {4}|\t)/, '')]
       let end = line.at + line.text.length
-      while (i + 1 < lines.length && /^( {4}|\t)/.test(lines[i + 1].text)) {
-        const next = lines[++i]
+      while (i + 1 < lines.length && /^( {4}|\t)/.test(lines[i + 1]!.text)) {
+        const next = lines[++i]!
         body.push(next.text.replace(/^( {4}|\t)/, ''))
         end = next.at + next.text.length
       }
@@ -106,9 +107,9 @@ export function toSegments(markdown: string): Segment[] {
       const header = cells(line)
       const rows: Line[][] = []
       const start = line.at + line.text.length - line.text.trimStart().length
-      let end = lines[++i].at + lines[i].text.length
+      let end = lines[++i]!.at + lines[i]!.text.length
       while (i + 1 < lines.length) {
-        const row = lines[i + 1]
+        const row = lines[i + 1]!
         const mark = quote ? (QUOTE.exec(row.text)?.[0] ?? '') : ''
         const content = row.text.slice(mark.length)
         if (!content.includes('|')) break
@@ -152,12 +153,12 @@ export function toSegments(markdown: string): Segment[] {
       flush()
       inList = true
       const [whole, indent, marker, , box] = item
-      const number = /\d+/.exec(marker)?.[0]
+      const number = /\d+/.exec(marker!)?.[0]
       const state = box ? (box[1] === ' ' ? 'not done: ' : 'done: ') : ''
       block = {
         lines: [{ text: line.text.slice(whole.length), at: line.at + whole.length }],
         // Numbers and check boxes are spoken, so they count as part of the text.
-        start: number || box ? line.at + indent.length : line.at + whole.length,
+        start: number || box ? line.at + indent!.length : line.at + whole.length,
         lead: (number ? `${number}. ` : '') + state,
         quote,
       }
@@ -182,12 +183,12 @@ export function toSegments(markdown: string): Segment[] {
 
 function code(body: string[], start: number, end: number): Draft[] {
   const lines = [...body]
-  while (lines.length && !lines[0].trim()) lines.shift()
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+  while (lines.length && !lines[0]!.trim()) lines.shift()
+  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop()
   if (!lines.length) return []
   const single = lines.length === 1
   const text = single
-    ? lines[0].trim()
+    ? lines[0]!.trim()
     : lines.filter(l => l.trim()).map(l => splitNames(l.trim())).join('\n')
   return [{ kind: 'code', text, start, end, needsRewrite: !single }]
 }
@@ -209,8 +210,8 @@ function cells(line: Line): Line[] {
       from = i + 1
     }
   }
-  if (found.length && !found[0].text.trim()) found.shift()
-  if (found.length && !found[found.length - 1].text.trim()) found.pop()
+  if (found.length && !found[0]!.text.trim()) found.shift()
+  if (found.length && !found[found.length - 1]!.text.trim()) found.pop()
   return found
 }
 
@@ -235,8 +236,8 @@ function prose(block: Block): Draft[] {
   // A new line is a new sentence unless it clearly carries on the one before.
   const groups: Line[][] = []
   block.lines.forEach((line, i) => {
-    const wraps = i > 0 && (/^\s*[a-z(]/.test(line.text) || /,\s*$/.test(block.lines[i - 1].text))
-    if (wraps) groups[groups.length - 1].push(line)
+    const wraps = i > 0 && (/^\s*[a-z(]/.test(line.text) || /,\s*$/.test(block.lines[i - 1]!.text))
+    if (wraps) groups[groups.length - 1]!.push(line)
     else groups.push([line])
   })
 
@@ -258,8 +259,8 @@ function prose(block: Block): Draft[] {
     }
   }
   if (drafts.length) {
-    drafts[0].text = block.lead + drafts[0].text
-    drafts[0].start = Math.min(drafts[0].start, block.start)
+    drafts[0]!.text = block.lead + drafts[0]!.text
+    drafts[0]!.start = Math.min(drafts[0]!.start, block.start)
   }
   return drafts
 }
@@ -285,10 +286,10 @@ function inline(lines: Line[]): Ch[] {
 
 function scan(text: string, pos: number[]): Ch[] {
   const out: Ch[] = []
-  const span = (from: number, to: number) => ({ s: pos[from], e: pos[to - 1] + 1 })
-  const put = (value: string, from: number, to: number, isCode = false) => {
+  const span = (from: number, to: number) => ({ s: pos[from]!, e: pos[to - 1]! + 1 })
+  const put = (value: string, from: number, to: number, isCode = false, command = false) => {
     const at = span(from, to)
-    for (const c of value.split('')) out.push({ c, ...at, code: isCode })
+    for (const c of value.split('')) out.push({ c, ...at, code: isCode, command })
   }
   const drop = emphasis(text)
   let pending: number | null = null // start of removed markers to fold into the next character
@@ -300,8 +301,8 @@ function scan(text: string, pos: number[]): Ch[] {
 
     if (drop.has(i)) {
       const marker = drop.get(i)!
-      if (marker.opens) pending ??= pos[i]
-      else if (out.length) out[out.length - 1].e = pos[i + marker.length - 1] + 1
+      if (marker.opens) pending ??= pos[i]!
+      else if (out.length) out[out.length - 1]!.e = pos[i + marker.length - 1]! + 1
       i += marker.length
       continue
     }
@@ -315,7 +316,8 @@ function scan(text: string, pos: number[]): Ch[] {
       const close = new RegExp(`(?<!\`)${ticks}(?!\`)`).exec(rest.slice(ticks.length))
       if (close) {
         used = ticks.length * 2 + close.index
-        put(spokenCode(rest.slice(ticks.length, ticks.length + close.index).trim()), i, i + used, true)
+        const inner = rest.slice(ticks.length, ticks.length + close.index).trim()
+        put(spokenCode(inner), i, i + used, true, COMMAND.test(inner) || /\s/.test(inner))
       } else {
         used = ticks.length
       }
@@ -323,25 +325,25 @@ function scan(text: string, pos: number[]): Ch[] {
       used = link.length
       const inner = scan(link.label, pos.slice(i + link.labelAt, i + link.labelAt + link.label.length))
       if (inner.length) {
-        inner[0].s = pos[i]
-        inner[inner.length - 1].e = pos[i + used - 1] + 1
+        inner[0]!.s = pos[i]!
+        inner[inner.length - 1]!.e = pos[i + used - 1]! + 1
         out.push(...inner)
       }
     } else if (auto) {
       used = auto[0].length
-      put(auto[1], i, i + used)
+      put(auto[1]!, i, i + used)
     } else if (tag) {
       used = tag[0].length
       put(' ', i, i + used)
     } else if (rest[0] === '\\' && /^\\[\\`*_{}[\]()#+\-.!|<>~]/.test(rest)) {
       used = 2
-      put(rest[1], i, i + 2)
+      put(rest[1]!, i, i + 2)
     } else {
-      put(rest[0], i, i + 1)
+      put(rest[0]!, i, i + 1)
     }
 
     if (pending !== null && out.length > before) {
-      out[before].s = Math.min(out[before].s, pending)
+      out[before]!.s = Math.min(out[before]!.s, pending)
       pending = null
     }
     i += used
@@ -364,7 +366,7 @@ function emphasis(text: string): Map<number, { length: number; opens: boolean }>
     const canOpen = !/\s/.test(next) && !/[\p{L}\p{N}/]/u.test(prev)
     const match = canClose ? open.map(o => o.marks).lastIndexOf(marks) : -1
     if (match >= 0) {
-      found.set(open[match].at, { length: marks.length, opens: true })
+      found.set(open[match]!.at, { length: marks.length, opens: true })
       found.set(at, { length: marks.length, opens: false })
       open.length = match
     } else if (canOpen) {
@@ -403,12 +405,12 @@ function sentences(chars: Ch[]): Ch[][] {
   for (const end of text.matchAll(/[.!?…]+["'”’)\]]*(?=\s|$)/g)) {
     const at = end.index
     const to = at + end[0].length
-    if (chars[at].code) continue
+    if (chars[at]!.code) continue
     let next = to
-    while (next < text.length && /\s/.test(text[next])) next++
+    while (next < text.length && /\s/.test(text[next]!)) next++
     if (next < text.length) {
       const following = text.slice(next)
-      if (/^[a-z]/.test(following) && !chars[next].code) continue
+      if (/^[a-z]/.test(following) && !chars[next]!.code) continue
       if (text[at] === '.') {
         const word = /[\p{L}.]*$/u.exec(text.slice(0, at))![0].replace(/^\./, '').toLowerCase()
         if (/^(e\.g|i\.e|vs|cf|approx|mr|mrs|ms|dr|prof)$/.test(word)) continue
@@ -433,7 +435,7 @@ function shorten(chars: Ch[]): Ch[][] {
   for (const pattern of [/; /g, / [—–] |—/g, /, /g]) {
     const breaks = [...text.matchAll(pattern)]
       .map(m => m.index + m[0].trimEnd().length)
-      .filter(i => !chars[i - 1].code && i > 60 && i < text.length - 60)
+      .filter(i => !chars[i - 1]!.code && i > 60 && i < text.length - 60)
       .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
     if (breaks.length) return [...shorten(chars.slice(0, breaks[0])), ...shorten(chars.slice(breaks[0]))]
   }
@@ -443,7 +445,7 @@ function shorten(chars: Ch[]): Ch[][] {
 // ---- Words -----------------------------------------------------------------
 
 function plain(chars: Ch[]): string {
-  let text = chars.map(c => c.c).join('')
+  let text = shortenPaths(chars)
   text = text.replace(/✅|✔️?/g, m => mark(text, m, 'yes')).replace(/❌|✖️?/g, m => mark(text, m, 'no'))
   text = text.replace(/⚠️?/g, m => mark(text, m, 'warning'))
   return splitNames(text)
@@ -453,6 +455,60 @@ function plain(chars: Ch[]): string {
     .replace(/(^|\s)~(?=\$?\d)/g, '$1about ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+// The characters as text, with file paths cut down to the file name and line.
+// Commands in inline code are left as written.
+function shortenPaths(chars: Ch[]): string {
+  let text = ''
+  let run = ''
+  const flush = () => {
+    text += run.replace(/\S+/g, word => {
+      const [, before, path, after] = /^([("'`“‘[<{]*)(.*?)([)"'”’\]>}.,;:!?…]*)$/.exec(word)!
+      return before! + (spokenPath(path!) ?? path) + after
+    })
+    run = ''
+  }
+  for (const ch of chars) {
+    if (ch.command) {
+      flush()
+      text += ch.c
+    } else {
+      run += ch.c
+    }
+  }
+  flush()
+  return text
+}
+
+const LINE = /^(.+?):(\d+)(?:[-–](\d+))?(?::\d+)?$/
+const FILE = /\.[A-Za-z][A-Za-z0-9]{0,7}$/
+const DOMAIN = /\.(com|org|net|io|dev|app|ai|co|sh|gg|so|edu|gov|uk|de)$/i
+const ROOT = /^\/(Users|home|var|etc|tmp|usr|opt|private|Applications|Library|System|Volumes|srv|root|bin|mnt)\//
+
+// What to say for a file or folder path, or null for anything else: web and mail
+// addresses, package names, globs, dates and words such as "and/or".
+function spokenPath(word: string): string | null {
+  if (/:\/\/|^www\.|^@|@[^/]*:|[=*?{}|$\\]/.test(word)) return null
+  const at = LINE.exec(word)
+  const path = at ? at[1]! : word
+  const parts = path.split('/').filter(part => part && !/^(\.\.?|~)$/.test(part))
+  const name = parts[parts.length - 1]
+  if (!name || !/\p{L}/u.test(name)) return null
+  const isFile = FILE.test(name) && !/^(e\.g|i\.e|a\.m|p\.m)$/i.test(name)
+  if (!path.includes('/')) {
+    // A bare name needs a line number, and "example.com:8080" is not one.
+    if (!at || !isFile || DOMAIN.test(name)) return null
+  } else {
+    const first = path.split('/')[0]!
+    if (DOMAIN.test(first) && !first.startsWith('.')) return null
+    // "client.ts/server.ts" names two files.
+    if (parts.length === 2 && !/^[~./]/.test(path) && FILE.test(parts[0]!)) return null
+    const rooted = /^(~|\.\.?)\//.test(path) || ROOT.test(path)
+    if (!isFile && !rooted && !path.endsWith('/')) return null
+  }
+  if (!at) return name
+  return at[3] ? `${name}, lines ${at[2]} to ${at[3]}` : `${name}, line ${at[2]}`
 }
 
 // An emoji mark is only spoken when it is all there is.
@@ -475,7 +531,7 @@ function splitNames(text: string): string {
 function camel(name: string): string {
   const parts = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2').split(' ')
   // iOS, iPhone and the like are one word.
-  if (parts[0].length < 2) return name
+  if (parts[0]!.length < 2) return name
   return parts.map(p => (/^[A-Z]?[a-z0-9]+$/.test(p) ? p.toLowerCase() : p)).join(' ')
 }
 
