@@ -100,22 +100,23 @@ public final class Sessions {
         if player.state(of: id) == .paused { player.stop(id) }
     }
 
-    /// Replaces a waiting segment with one or more, in a reply and in the
-    /// reading made from it.
+    /// Replaces a waiting segment, or a run of them, with one or more, in a
+    /// reply and in the reading made from it.
     @discardableResult
     public func replace(
-        _ segmentID: String, with replacement: [Segment], inReply replyID: String, of id: Player.Owner
+        _ segmentID: String, through lastID: String? = nil, with replacement: [Segment],
+        inReply replyID: String, of id: Player.Owner
     ) -> Bool {
         guard let session = sessions[id], !replacement.isEmpty else { return false }
         var replaced = false
         if var reply = session.reply, reply.id == replyID,
-           let index = reply.segments.firstIndex(where: { $0.id == segmentID }) {
-            reply.segments.replaceSubrange(index...index, with: replacement)
+           let range = reply.segments.range(from: segmentID, through: lastID) {
+            reply.segments.replaceSubrange(range, with: replacement)
             sessions[id]?.reply = reply
             replaced = true
         }
         if session.readingReply == replyID, player.state(of: id) != .idle {
-            replaced = player.replace(segmentID, with: replacement, for: id)
+            replaced = player.replace(segmentID, through: lastID, with: replacement, for: id)
         }
         return replaced
     }

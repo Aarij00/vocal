@@ -225,30 +225,33 @@ public final class Player {
         pump()
     }
 
-    /// Replaces a segment that has not started playing with one or more. Returns
-    /// false, and changes nothing, for one that has.
+    /// Replaces a segment, or the run of segments from it to `last`, with one or
+    /// more. Returns false, and changes nothing, when any of them has started.
     @discardableResult
-    public func replace(_ id: String, with replacement: [Segment], for owner: Owner) -> Bool {
+    public func replace(
+        _ id: String, through last: String? = nil, with replacement: [Segment], for owner: Owner
+    ) -> Bool {
         if owner == loaded { tick() }
         guard !replacement.isEmpty,
               let reading = readings[owner],
-              let index = reading.segments.firstIndex(where: { $0.id == id }),
+              let range = reading.segments.range(from: id, through: last),
               let current = position(of: owner),
-              !reading.started.contains(index),
+              case let index = range.lowerBound,
+              !range.contains(where: reading.started.contains),
               index > current.segment || (index == current.segment && current.offset == 0)
         else { return false }
         // A synthesis at or after this place is for an index that is about to move.
         if owner == loaded, let generating, generating.segment >= index { cancelGeneration() }
-        reading.segments.replaceSubrange(index...index, with: replacement)
-        let shift = replacement.count - 1
+        reading.segments.replaceSubrange(range, with: replacement)
+        let shift = replacement.count - range.count
         func moved<Value>(_ values: [Int: Value]) -> [Int: Value] {
             Dictionary(uniqueKeysWithValues: values.compactMap { key, value in
-                key == index ? nil : (key > index ? key + shift : key, value)
+                range.contains(key) ? nil : (key >= range.upperBound ? key + shift : key, value)
             })
         }
         reading.audio = moved(reading.audio)
         reading.durations = moved(reading.durations)
-        reading.started = Set(reading.started.map { $0 > index ? $0 + shift : $0 })
+        reading.started = Set(reading.started.map { $0 >= range.upperBound ? $0 + shift : $0 })
         guard owner == loaded else { return true }
         if next.segment > index || slices.contains(where: { $0.segment >= index }) {
             restart(at: current)

@@ -36,6 +36,7 @@ struct Message: Decodable {
     var reply: Answer?
     var replyId: String?
     var segmentId: String?
+    var through: String?
     var segments: [Piece]?
     var settings: Settings?
     var seen: String?
@@ -284,7 +285,9 @@ final class Service {
             guard let segmentId = message.segmentId, let pieces = message.segments,
                   let replyId = message.replyId
             else { break }
-            let replaced = sessions.replace(segmentId, with: pieces.map(\.segment), inReply: replyId, of: id)
+            let replaced = sessions.replace(
+                segmentId, through: message.through, with: pieces.map(\.segment), inReply: replyId, of: id
+            )
             ok(["known": true, "replaced": replaced])
             return
         case "/forget":

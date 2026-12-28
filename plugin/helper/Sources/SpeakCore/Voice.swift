@@ -18,6 +18,18 @@ public struct Segment: Equatable, Sendable {
     }
 }
 
+extension [Segment] {
+    /// Where the segment `id` is, or the run from it to `last`. Nil when either
+    /// is missing or they are the wrong way round.
+    func range(from id: String, through last: String?) -> Range<Int>? {
+        guard let start = firstIndex(where: { $0.id == id }),
+              let end = last.map({ last in firstIndex(where: { $0.id == last }) }) ?? start,
+              end >= start
+        else { return nil }
+        return start..<end + 1
+    }
+}
+
 /// Turns text into mono audio samples.
 @MainActor
 public protocol Voice: AnyObject {

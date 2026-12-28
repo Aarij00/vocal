@@ -147,6 +147,21 @@ final class Fixture {
         #expect(f.h.voice.texts == ["One sentence.", "Another one."])
     }
 
+    @Test func aRunOfSegmentsIsReplacedByOne() async throws {
+        let f = try Fixture()
+        let lines: [String: Any] = [
+            "id": "r1", "finishedAt": 1,
+            "segments": ["s0", "s1", "s2"].map { ["id": $0, "text": "line \($0)", "start": 0, "end": 9] },
+        ]
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": lines])
+        let answer = await f.post("/replace", [
+            "session": "a", "replyId": "r1", "segmentId": "s0", "through": "s1",
+            "segments": [["id": "s0.0", "text": "One sentence.", "start": 0, "end": 9]],
+        ])
+        #expect(answer?.body["replaced"] as? Bool == true)
+        #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s2"])
+    }
+
     @Test func anotherVersionIsRefusedAndCanStillStopTheProgram() async throws {
         let f = try Fixture()
         let hello = await f.post("/hello", ["version": programVersion + 1, "session": "a"])

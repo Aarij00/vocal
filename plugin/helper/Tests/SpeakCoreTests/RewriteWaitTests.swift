@@ -208,6 +208,41 @@ import Testing
         #expect(h.output.heard.count == samples(first).count - 500 + samples(better).count + samples(more).count)
     }
 
+    @Test func aRunOfSegmentsCanBeReplacedTogether() {
+        h.player.start(
+            [piece("0", first), piece("1", second), piece("2", plain), piece("3", third)], for: "a"
+        )
+        h.run(0.2)
+        #expect(h.player.replace("1", through: "2", with: [piece("1.0", better)], for: "a"))
+        h.run(9)
+        #expect(h.output.heard == samples(first) + samples(better) + samples(third))
+    }
+
+    @Test func aRunThatHasStartedIsLeftAlone() {
+        h.player.start([piece("0", first), piece("1", second), piece("2", third)], for: "a")
+        h.run(2.5)
+        h.player.back("a")
+        h.player.back("a")
+        // The second has been heard, although the reading is before it again.
+        #expect(!h.player.replace("1", through: "2", with: [piece("1.0", better)], for: "a"))
+        #expect(!h.player.replace("0", through: "1", with: [piece("0.0", better)], for: "a"))
+        #expect(!h.player.replace("2", through: "1", with: [piece("1.0", better)], for: "a"))
+        #expect(!h.player.replace("2", through: "9", with: [piece("1.0", better)], for: "a"))
+        h.run(9)
+        #expect(!h.voice.texts.contains(better))
+    }
+
+    @Test func aRunReplacedByMoreOrFewerMovesWhatComesAfter() {
+        h.player.start(
+            [piece("0", first), piece("1", plain, pending: true), piece("2", second), piece("3", third)], for: "a"
+        )
+        h.run(0.2)
+        #expect(h.player.replace("1", through: "2", with: [piece("1.0", better)], for: "a"))
+        h.run(9)
+        #expect(h.output.heard == samples(first) + samples(better) + samples(third))
+        #expect(h.finished == ["a"])
+    }
+
     @Test func anEmptyReplacementChangesNothing() {
         start()
         #expect(!h.player.replace("1", with: [], for: "a"))
