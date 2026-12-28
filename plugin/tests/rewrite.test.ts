@@ -2,7 +2,8 @@
 
 import { expect, test } from 'claude-code/testing'
 
-import { INSTRUCTIONS, entryReader, hardToRead, replaceable, systemPrompt, userPrompt, worthAsking } from '../hooks/rewrite'
+import { INSTRUCTIONS, entryReader, hardToRead, replaceable, systemPrompt, unannounced, userPrompt, worthAsking } from '../hooks/rewrite'
+import { sentencesFor } from '../hooks/replacements'
 import { toSegments } from '../hooks/segments'
 import { START, answered, pause, typed, until, world } from './fake'
 import { emptyReport, uploadFix } from './fixtures/samples'
@@ -27,6 +28,26 @@ test('the reply is sent as numbered parts, with code and tables as written', asy
   expect(prompt).toContain('[4] CODE\n```js\nconst a = 1\nconst b = 2\n```\n[end of 4]')
   // A heading differs from what is spoken only by its marks.
   expect(prompt).not.toContain('on screen: ## Results')
+})
+
+test('a sentence that only announces a table is left out, unless a value goes with it', async () => {
+  const segments = toSegments(TABLE)
+  const table = segments[1]!
+  const said = (text: string) =>
+    unannounced(TABLE, segments, [table], sentencesFor(table, text)).map(sentence => sentence.text)
+  const rows = 'The old plan takes a time of 2,500 ms. The new plan takes 26.'
+  expect(said(`The results table lists two plans. ${rows}`)).toEqual(said(rows))
+  expect(said(`Table of plans and times. ${rows}`)).toEqual(said(rows))
+  // It holds the only mention of a column's values, or a number.
+  expect(said('The table shows the old plan too. It takes 2,500 and the new one takes 26.')).toHaveLength(2)
+  expect(said(`The table has 2 rows. ${rows}`)).toHaveLength(3)
+  expect(said('The table lists the old plan at a time of 2,500 and the new plan at 26.')).toHaveLength(1)
+})
+
+test('neighbouring parts that are hard to hear are asked for as one', async () => {
+  const prompt = userPrompt(TRACE, toSegments(TRACE))
+  expect(prompt).toContain('Parts 2 to 4 are one thing: give them a single entry, [2-4].')
+  expect(userPrompt(TABLE, toSegments(TABLE))).not.toContain('are one thing')
 })
 
 test('a reply cannot close the part that marks it as material', async () => {
