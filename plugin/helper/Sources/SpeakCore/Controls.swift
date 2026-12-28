@@ -71,6 +71,10 @@ public final class Controls {
     /// Called when a reading starts, pauses, resumes or goes away.
     public var onChange: (@MainActor () -> Void)?
 
+    /// Called once a shortcut has done its work, with what it did. Not called
+    /// for one that did nothing.
+    public var onOutcome: (@MainActor (Outcome) -> Void)?
+
     public init(
         player: Player,
         shortcuts: ShortcutRegistry,
@@ -141,38 +145,53 @@ public final class Controls {
     }
 
     public func handle(_ command: Command, focused: Player.Owner?) {
+        if let outcome = perform(command, focused: focused) { onOutcome?(outcome) }
+    }
+
+    private func perform(_ command: Command, focused: Player.Owner?) -> Outcome? {
         if command == .toggle {
             guard let owner = focused ?? unfocused() else {
                 alert()
-                return
+                return .nothingToRead
             }
-            toggle(owner)
-            return
+            return toggle(owner)
         }
         let paused = focused.flatMap { player.state(of: $0) == .paused ? $0 : nil }
-        guard let target = player.playing ?? paused else { return }
+        guard let target = player.playing ?? paused else { return nil }
         switch command {
-        case .toggle: break
-        case .stop: player.stop(target)
-        case .back: player.back(target)
-        case .forward: player.forward(target)
-        case .slower: changeSpeed(by: -Self.speedStep)
-        case .faster: changeSpeed(by: Self.speedStep)
+        case .toggle: return nil
+        case .stop:
+            player.stop(target)
+            return .stopped
+        case .back:
+            player.back(target)
+            return .back
+        case .forward:
+            player.forward(target)
+            return .forward
+        case .slower:
+            changeSpeed(by: -Self.speedStep)
+            return .speed(player.rate, faster: false)
+        case .faster:
+            changeSpeed(by: Self.speedStep)
+            return .speed(player.rate, faster: true)
         }
     }
 
-    private func toggle(_ owner: Player.Owner) {
-        switch player.state(of: owner) {
+    private func toggle(_ owner: Player.Owner) -> Outcome? {
+        let before = player.state(of: owner)
+        switch before {
         case .reading: player.pause()
         case .paused: player.resume(owner)
         case .idle:
             let segments = reply(owner)
             if segments.isEmpty {
                 alert()
-            } else {
-                player.start(segments, for: owner)
+                return .nothingToRead
             }
+            player.start(segments, for: owner)
         }
+        return .toggled(from: before, to: player.state(of: owner))
     }
 
     private func changeSpeed(by step: Float) {
