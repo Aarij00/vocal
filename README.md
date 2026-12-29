@@ -28,7 +28,7 @@ In Claude Code:
 /plugin install vocal --marketplace Aarij00/vocal
 ```
 
-Then, once:
+Confirm when it asks, and choose "Install for you". Then, once:
 
 ```
 /vocal-setup
@@ -37,6 +37,8 @@ Then, once:
 This builds a small background program, starts it and downloads a natural voice (about 220 MB). Together that takes about two minutes, and Speak works once it is done. You can keep working meanwhile: a line by the prompt shows the progress, and a message says when it is ready. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
 
 The Vocal row and the highlighting need fullscreen mode (`/tui fullscreen`). Classic mode has the shortcuts only.
+
+Claude Code may warn that a hook could approve or rewrite tool calls. It says this about any plugin of this kind, because it does not check what the code does. Vocal has no hook on tool calls or permissions; everything it hooks into is in [register.tsx](plugin/hooks/register.tsx) and [rows.tsx](plugin/hooks/rows.tsx).
 
 ## Use
 
