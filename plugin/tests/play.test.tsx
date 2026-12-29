@@ -2,6 +2,7 @@
 
 import { expect, test } from 'claude-code/testing'
 
+import { WAIT } from '../hooks/helper'
 import { wording } from '../hooks/prompt'
 import { START, answered, pause, until, world } from './fake'
 
@@ -280,7 +281,7 @@ test('while the voice is still downloading, a press says so', async ($, on) => {
   const t = await session($, on)
   t.state.settingUp = true
   await t.press('old', OLD)
-  expect(t.state.toasts).toEqual(["Vocal's voice is still downloading. Speak works as soon as it is ready."])
+  expect(t.state.toasts).toEqual([WAIT])
 })
 
 test('in a reopened session the button and the read key share the words', async ($, on) => {

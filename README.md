@@ -20,7 +20,7 @@ Then, once:
 /vocal-setup
 ```
 
-This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). The download takes about a minute and a half, and Speak works once the voice is ready. You can keep working meanwhile: a line by the prompt shows the progress, and a message says when it is ready. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
+This builds a small background program, starts it and downloads a natural voice (about 220 MB). Together that takes about two minutes, and Speak works once it is done. You can keep working meanwhile: a line by the prompt shows the progress, and a message says when it is ready. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
 
 ## Use
 

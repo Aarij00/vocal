@@ -439,8 +439,10 @@ async function hasTools($: $) {
 
 /** How long setup follows the voice before it stops waiting. */
 const VOICE_WAIT = 600000
-/** Raised by each setup, so that only the latest one reports on the voice. */
-let followed = 0
+/** What to tell someone who wants to hear a reply before setup is done. */
+export const WAIT = "Vocal is still being set up. Speak works as soon as it is ready."
+/** Whether this session is setting the program up. */
+export let isSettingUp = false
 
 /** One line by the prompt that setup keeps up to date; no text takes it away. A line may stay a minute. */
 function progress($: $, text?: string) {
@@ -451,36 +453,46 @@ function progress($: $, text?: string) {
 function outcome({ state, detail }: Status['voice'], keys: Status['keys']) {
   const press = `press ${keys.toggle} to hear the last reply.`
   if (state === 'ready') return `Vocal is ready: ${press}`
-  if (state === 'installing') return `Vocal's voice is still downloading. Speak works as soon as it is ready.`
+  if (state === 'installing') return WAIT
   const works = `Vocal works with your Mac's own voice: ${press}`
   return `${works} The better voice could not be set up: ${detail.replace(/\.$/, '')}. Run /vocal-setup again to retry.`
 }
 
-/**
- * Shows the steps of the voice until it is ready or has failed, then says so in
- * the transcript. Not part of the command: a command that waits holds back
- * every message typed meanwhile, and a download can take minutes.
- */
-async function followVoice($: $, voice: Status['voice'], keys: Status['keys']) {
-  const mine = ++followed
+/** Shows the steps of the voice until it is ready or has failed. */
+async function followVoice($: $, voice: Status['voice']) {
   const enough = (await $.clock.now()) + VOICE_WAIT
-  const isCurrent = () => mine === followed && !ended
-  while (isCurrent() && voice.state === 'installing' && (await $.clock.now()) < enough) {
+  while (!ended && voice.state === 'installing' && (await $.clock.now()) < enough) {
     progress($, voice.detail)
     await $.clock.sleep(2000)
     // A program that stopped is started again by the connection, and asked again.
     voice = await post($, '/status').then(answer => (answer.body as Status).voice, () => voice)
   }
-  if (!isCurrent()) return
   progress($)
-  void $.ui.log(outcome(voice, keys))
+  return voice
 }
 
-/** Builds, installs and starts the program. Answers in a sentence or two. */
+/**
+ * Starts setting up and answers at once. The work is not part of the command: a
+ * command holds back what is typed meanwhile, and sending that anyway, or Esc,
+ * would cancel it half way.
+ */
 export async function setup($: $): Promise<string> {
+  if (isSettingUp) return WAIT
   if (!(await hasTools($))) {
     return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /vocal-setup again. Nothing was changed."
   }
+  isSettingUp = true
+  void install($)
+    .catch((error: unknown) => `Vocal was not set up: ${error instanceof Error ? error.message : error}. Run /vocal-setup again to retry.`)
+    .then(text => {
+      isSettingUp = false
+      if (!ended) void $.ui.log(text)
+    })
+  return 'Setting up Vocal, which takes about two minutes. Keep working: a message here says when it is ready.'
+}
+
+/** Builds, installs and starts the program, and waits for its voice. Says how it ended. */
+async function install($: $): Promise<string> {
   const { data, program } = await locate($)
   const build = [
     '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'vocal',
@@ -513,12 +525,7 @@ export async function setup($: $): Promise<string> {
   await start($)
   try {
     const { keys, voice } = await status($)
-    if (voice.state !== 'installing') return outcome(voice, keys)
-    void followVoice($, voice, keys).catch(() => {})
-    return (
-      'Downloading the voice, which takes about a minute and a half. Speak works only after that. ' +
-      'Keep working: a message here says when it is ready.'
-    )
+    return outcome(await followVoice($, voice), keys)
   } catch {
     return 'Vocal is installed but the program is not answering. Run /vocal-check to see why.'
   }

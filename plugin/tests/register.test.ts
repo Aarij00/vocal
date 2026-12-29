@@ -75,9 +75,11 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
   state.running = 0
   state.voice.detail = 'Setting up the voice'
   const answer = await $.command.run(typed('vocal-setup'))
-  // The command ends, so that the session is not held while the voice downloads.
-  expect(answer.text).toContain('Speak works only after that')
-  await pause()
+  // The command ends at once, so that nothing typed is held back or cancels it.
+  expect(answer.text).toContain('Keep working')
+  expect((await $.command.run(typed('vocal-setup'))).text).toContain('still being set up')
+  await until(() => state.toasts.includes('Vocal: Setting up the voice'))
+  expect(state.runs.filter(argv => argv.includes('build') && !argv.includes('--show-bin-path'))).toHaveLength(1)
   state.voice = { ...state.voice, detail: 'Downloading Python' }
   await clock.advance(2000)
   await pause()
@@ -107,8 +109,9 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
 test('setup says why a voice failed, and does not follow a slow one for ever', async ($, on) => {
   const { state, clock } = world(on, { built: false })
   state.voice = { name: 'Samantha', state: 'failed', detail: 'Could not download the voices (curl error 6)' }
-  const failed = await $.command.run(typed('vocal-setup'))
-  expect(failed.text).toBe(
+  await $.command.run(typed('vocal-setup'))
+  await until(() => state.messages.some(message => message.includes('could not be set up')))
+  expect(state.messages).toContain(
     "Vocal works with your Mac's own voice: press Option+R to hear the last reply. " +
       'The better voice could not be set up: Could not download the voices (curl error 6). Run /vocal-setup again to retry.',
   )
@@ -116,7 +119,7 @@ test('setup says why a voice failed, and does not follow a slow one for ever', a
   await $.command.run(typed('vocal-setup'))
   await pause()
   for (let i = 0; i < 300; i++) await clock.advance(2000)
-  await until(() => state.messages.some(message => message.includes('still downloading. Speak works as soon as it is ready')))
+  await until(() => state.messages.some(message => message.includes('still being set up. Speak works as soon as it is ready')))
 })
 
 test('the check says what works and what is missing', async ($, on) => {

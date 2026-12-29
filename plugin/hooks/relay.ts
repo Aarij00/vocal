@@ -6,7 +6,7 @@
 
 import type { EngineInterface, ModelCompleteResult } from 'claude-code'
 
-import { NOT_READY, installed, keep, listening, play, reading, replaceSegment, replyById, type Reply } from './helper'
+import { NOT_READY, WAIT, installed, isSettingUp, keep, listening, play, reading, replaceSegment, replyById, type Reply } from './helper'
 import { isOnRow, replyOfRow, rowsFor, track, type Row } from './highlight'
 import { transcript } from './place'
 import { wording } from './prompt'
@@ -159,13 +159,13 @@ export async function readRow($: $, row: { id: string; text: string }, send: Sen
 export async function press($: $, row: string, text: string) {
   const state = await installed($)
   if (state !== 'ready') {
-    void $.ui.toast(NOT_READY[state])
+    void $.ui.toast(isSettingUp ? WAIT : NOT_READY[state])
     return
   }
   const send: Send = async reply => {
     const answer = await play($, reply)
     if (!answer) void $.ui.toast('Vocal is not answering. Run /vocal-check to see why.')
-    else if (answer.installing) void $.ui.toast("Vocal's voice is still downloading. Speak works as soon as it is ready.")
+    else if (answer.installing) void $.ui.toast(WAIT)
   }
   const heard = reading.state !== 'idle' && isOnRow(reading.replyId ?? '', row) ? replyById(reading.replyId!) : undefined
   if (heard) await send(heard)
