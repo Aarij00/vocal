@@ -53,7 +53,7 @@ Then start a new session. If Vocal then says it needs setup, run `/vocal-setup`.
 
 The `<` and `>` shortcuts are the comma and period keys, with or without Shift. The shortcuts work in any app. With several Claude Code tabs open, Option+R reads the one you are in, and each tab remembers where it was paused.
 
-Nothing is read until you ask for it.
+Nothing is read until you ask for it, unless you turn autospeak on: after `/vocal-autospeak on`, this session reads each new reply aloud when it finishes, also while you are in another window. It is off in every new session, and `/vocal-autospeak off` stops it. A reply does not interrupt another session that is being read.
 
 A yellow **Vocal** row sits under the last reply, and under an older one while you point at it. Press `⏵ Speak` to hear that reply; while it is read the row holds the player controls, each showing its name and shortcut when you point at it, and the sentence being read is highlighted.
 
