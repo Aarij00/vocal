@@ -45,9 +45,22 @@ You can change the shortcuts and the starting speed with `/plugin`, in the setti
 
 When Claude finishes a reply, the plugin asks Claude Haiku, through your own Claude Code session, to put it into words that make sense when heard. The background program turns those words into speech with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), which runs on your Mac. If Haiku fails or takes too long, the original reply is read instead.
 
-- **Usage:** each reply costs one small Haiku request, which counts toward your Claude plan or API bill.
 - **Privacy:** replies go only to Claude, the same way the rest of your session does. They are never written to disk or logs. No usage data is collected.
-- **Size:** about 350 MB on disk, and about 300 MB of memory while in use. After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claude Code session closes the program stops.
+
+## Numbers
+
+Measured on an M4 Mac with 16 GB, with replies of about 900 characters on average.
+
+| | |
+|---|---|
+| Cost | about $0.33 per 1,000 replies at the API price of Haiku 5.5 (December 2026). On a Claude plan it counts toward your limits instead. |
+| Start | Haiku's first words come in about half a second, and sound about 0.7 seconds after you press play. The rest streams in while you listen. |
+| Memory | about 70 MB when idle and 200 to 500 MB while reading, with rare short peaks near 1 GB |
+| Disk | about 350 MB, of which 220 MB is downloaded |
+
+Every finished reply is sent to Haiku once, also when you do not play it, so that it is ready when you do. The model and its effort are fixed: Haiku at low effort is the fastest and cheapest, and Sonnet would cost about 20 times as much.
+
+After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claude Code session closes the program stops.
 
 ## Limits
 
