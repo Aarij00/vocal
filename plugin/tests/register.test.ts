@@ -84,7 +84,7 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
   expect(state.messages.filter(message => message.startsWith('Vocal is ready'))).toEqual([])
   state.voice = { name: 'Kokoro', state: 'ready', detail: '' }
   await clock.advance(2000)
-  await until(() => state.messages.includes('Vocal is ready: press ⌥R to hear the last reply.'))
+  await until(() => state.messages.includes('Vocal is ready: press Option+R to hear the last reply.'))
   // One line, kept up to date and then taken away.
   expect(state.toasts).toEqual([
     'Vocal: Building. This takes about a minute.',
@@ -109,7 +109,7 @@ test('setup says why a voice failed, and does not follow a slow one for ever', a
   state.voice = { name: 'Samantha', state: 'failed', detail: 'Could not download the voices (curl error 6)' }
   const failed = await $.command.run(typed('vocal-setup'))
   expect(failed.text).toBe(
-    "Vocal works with your Mac's own voice: press ⌥R to hear the last reply. " +
+    "Vocal works with your Mac's own voice: press Option+R to hear the last reply. " +
       'The better voice could not be set up: Could not download the voices (curl error 6). Run /vocal-setup again to retry.',
   )
   state.voice = { name: 'Samantha', state: 'installing', detail: 'Downloading Python' }

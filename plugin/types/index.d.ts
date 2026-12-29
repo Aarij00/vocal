@@ -11,16 +11,6 @@ declare module 'claude-code' {
         isPaused: boolean
         mark: { text: string; from: number; to: number; tint: string; links: boolean } | null
       } | null>
-      /**
-       * What the controls under the prompt are drawn from: this session's
-       * reading, its speed while there is one, and the shortcuts. Null when
-       * they are not shown.
-       */
-      bar: {
-        state: 'idle' | 'reading' | 'paused'
-        speed?: number
-        keys: Record<string, string>
-      } | null
     }
   }
 }

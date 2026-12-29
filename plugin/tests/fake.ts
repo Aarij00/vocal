@@ -29,8 +29,6 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     toasts: [] as string[],
     voice: { name: 'Samantha', state: 'installing', detail: '' },
-    /** What the plugin keeps between sessions. */
-    store: {} as Record<string, unknown>,
     /** What the program says to a replacement. */
     taken: true,
     /** The conversation's rows. */
@@ -78,8 +76,6 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     state.built = true
     return done(undefined)
   })
-  on('store.get', (_: any, e: any) => done(state.store[e.key]))
-  on('store.set', (_: any, e: any) => ((state.store[e.key] = e.value), done(undefined)))
   on('process.run', (_: any, e: any) => {
     const argv: string[] = e.argv
     state.runs.push(argv)
