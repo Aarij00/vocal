@@ -7,7 +7,7 @@ export type Segment = {
   text: string // the words to speak now
   start: number // offsets into the original reply (UTF-16 units), end exclusive
   end: number
-  pending?: boolean // set on what is sent while its rewrite is on the way
+  pending?: boolean // set on what is sent while Haiku's words are on their way
   fallback?: Segment[] // for a pending segment: read in its place if the words do not come
 }
 
