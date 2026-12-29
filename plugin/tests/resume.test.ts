@@ -22,6 +22,13 @@ async function resumed($: any, on: any, rows = [row('user', 'hi', 'u1'), row('as
   return { ...fake, press }
 }
 
+test('in a reopened session the last reply has the button', async ($, on) => {
+  const latest: unknown[] = []
+  on('state.set', { plugin: 'vocal', key: 'latest' }, ($: any, e: any, next: any) => (latest.push([e.id, e.value]), next(e)))
+  await resumed($, on, [row('assistant', 'Earlier.', 'a0'), row('user', 'go', 'u1'), row('assistant', OLD, 'a1')])
+  expect(latest).toEqual([['a1', true]])
+})
+
 test('opening an old session sends no reply and asks Haiku nothing', async ($, on) => {
   const t = await resumed($, on)
   await t.clock.advance(60000)

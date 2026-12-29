@@ -11,6 +11,10 @@ declare module 'claude-code' {
         isPaused: boolean
         mark: { text: string; from: number; to: number; tint: string; links: boolean } | null
       } | null>
+      /** True for the row of the last finished reply, which keeps its button. */
+      latest: StateFamily<boolean>
+      /** The read shortcut in words, empty when there is none. */
+      readKey: string
     }
   }
 }

@@ -3,10 +3,10 @@
 
 import type { EngineInterface, Register } from 'claude-code'
 
-import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, userSent } from './helper'
+import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, shareReadKey, userSent } from './helper'
 import { assistantRows } from './highlight'
 import { cancel, deliver, readRow, report } from './relay'
-import { registerRows } from './rows'
+import { forgetLatest, markLatest, registerRows } from './rows'
 
 /**
  * The read key was pressed and the program has no reply of this session, as
@@ -16,6 +16,12 @@ async function readEarlier($: EngineInterface, asked: string) {
   const row = (await assistantRows($)).at(-1)
   if (!row) return nothingToRead($, asked)
   await readRow($, row, reply => finished($, reply, asked))
+}
+
+/** The button under the last reply, with the key it names. */
+async function showLatest($: EngineInterface) {
+  await shareReadKey($)
+  await markLatest($)
 }
 
 export const register: Register = (on, options) => {
@@ -49,6 +55,7 @@ export const register: Register = (on, options) => {
       // terminal may not have said that it has the focus.
       const resumed = (await assistantRows($).catch(() => [])).length > 0
       if (resumed) await userSent($, await $.clock.now(), false).catch(() => {})
+      if (resumed) await showLatest($)
       void connect($, asked => void readEarlier($, asked).catch(() => {})).catch(() => {})
     }
     return started
@@ -81,6 +88,7 @@ export const register: Register = (on, options) => {
     const done = await next(e)
     // A subagent's turn is not the reply on screen, and neither is an empty one.
     if (e.agentId === undefined && e.answer.trim()) {
+      void showLatest($).catch(() => {})
       const at = await $.clock.now()
       replies += 1
       const reply = { id: `r${replies}-${at}`, finishedAt: at, text: e.answer }
@@ -91,10 +99,21 @@ export const register: Register = (on, options) => {
 
   on('session.end', async ($, e, next) => {
     cancel()
+    forgetLatest()
     // After /clear or /resume the same process goes on with another conversation.
     if (e.reason === 'clear' || e.reason === 'resume') await forget($)
     else await goodbye($)
-    return next(e)
+    const ended = await next(e)
+    // /resume swaps the conversation inside the process and no session.start
+    // follows, so its last reply is looked for once it is loaded.
+    if (e.reason === 'resume')
+      void (async () => {
+        for (const ms of [300, 3000]) {
+          await $.clock.sleep(ms)
+          await showLatest($)
+        }
+      })().catch(() => {})
+    return ended
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'vocal-setup' }, async $ => ({

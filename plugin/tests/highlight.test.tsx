@@ -61,6 +61,8 @@ const childrenOf = (node: Node): unknown[] => {
 function every(node: unknown, visit: (node: Node, tinted: boolean) => void, tinted = false) {
   if (!node || typeof node !== 'object') return
   if (Array.isArray(node)) return node.forEach(child => every(child, visit, tinted))
+  // The button under the reply has a background of its own, and is no part of it.
+  if ((node as Node).type === 'Button') return
   const own = tinted || Boolean((node as Node).props?.backgroundColor)
   visit(node as Node, own)
   for (const child of childrenOf(node as Node)) every(child, visit, own)

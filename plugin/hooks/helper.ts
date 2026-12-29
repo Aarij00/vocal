@@ -181,8 +181,12 @@ export async function stop($: $) {
 /** The read shortcut in words, for the button under a reply; empty when there is none. */
 const keyName = (keys = 'none') => (keys === 'none' ? '' : keys)
 
-async function showReadKey($: $, keys?: string) {
-  const value = keyName(keys)
+/** As the program last said it. */
+let readKey = ''
+
+/** Puts the key where replies are drawn from. /clear and /resume empty that, so it is put again after them. */
+export async function shareReadKey($: $, value = readKey) {
+  readKey = value
   const { value: shown } = await $.state.get({ plugin: 'vocal', key: 'readKey' })
   // A write draws every reply again, so only a change is written.
   if (value !== shown) await $.state.set({ plugin: 'vocal', key: 'readKey' }, value)
@@ -206,7 +210,7 @@ export async function hello($: $): Promise<Status> {
   if (answer.status !== 200) throw new Error(`the program answered ${answer.status}`)
   greeted = true
   const status = answer.body as Status
-  await showReadKey($, status.keys.toggle)
+  await shareReadKey($, keyName(status.keys.toggle))
   for (const problem of status.problems) say($, problem)
   // What changed while the hello was on its way.
   const now = latest ? replies.get(latest) : undefined
