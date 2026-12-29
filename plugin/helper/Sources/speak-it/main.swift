@@ -124,6 +124,10 @@ var ticker: Timer?
     }
 }
 
+// Before the socket opens: the check waits in a way that would let a request in
+// before its answer is known.
+installer.start()
+
 let systemShortcuts = takesKeys ? Shortcuts() : nil
 var server: Server?
 let service = Service(
@@ -155,6 +159,5 @@ let housekeeping = Timer(timeInterval: 0.25, repeats: true) { _ in
     }
 }
 RunLoop.main.add(housekeeping, forMode: .common)
-installer.start()
 macVoice.warmUp { service.controls.activate() }
 withExtendedLifetime((service, server, lockDescriptor)) { app.run() }
