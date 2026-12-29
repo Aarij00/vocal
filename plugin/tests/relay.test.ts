@@ -73,16 +73,50 @@ test('a long reply is placed, sentence by sentence', async () => {
 })
 
 test('a sentence that repeats nothing gets the range between its neighbours', async () => {
-  const md = 'Here is the first part.\n\n```\nx = 1\ny = 2\n```\n\nHere is the last part.'
+  const md = 'Here is the first part.\n\nAnd a second part.\n\nHere is the last part.'
   const original = toSegments(md)
   const script = transcript(md, original)
   script.add(['Here is the first part.'], false)
-  const unknown = script.add(['It assigns two values.'], false)
+  const unknown = script.add(['Something in between.'], false)
   expect(unknown.corrected).toEqual([])
   const last = script.add(['Here is the last part.'], true)
-  expect(last.corrected.map(segment => segment.text)).toEqual(['It assigns two values.'])
+  expect(last.corrected.map(segment => segment.text)).toEqual(['Something in between.'])
   expect([last.corrected[0]!.start, last.corrected[0]!.end]).toEqual([original[0]!.end, original[2]!.start])
   expect(last.tail.map(segment => segment.text)).toEqual(['Here is the last part.'])
+})
+
+/** Two blocks of code with a line of prose between them. */
+const BLOCKS = [
+  'I added a retry.',
+  '```\nfunction uploadWithRetry(file) { return upload(file, attempts) }\n```',
+  'To run the tests:',
+  '```\nnpm test -- --grep "upload" && git status\n```',
+  'Nothing was pushed.',
+].join('\n\n')
+
+test('a sentence that repeats nothing is shown on the block just said', async () => {
+  const said = ['I added a retry.', 'function uploadWithRetry(file): return upload(file, attempts).', 'It gives up in the end.', 'Each wait is longer.', 'Nothing was pushed.']
+  expect(placed(BLOCKS, said).under).toEqual([[0], [1], [1], [1], [4]])
+  // With no sentence that matched the block, it is the first one on the way.
+  expect(placed(BLOCKS, ['I added a retry.', 'It gives up in the end.', 'Nothing was pushed.']).under).toEqual([[0], [1], [4]])
+})
+
+test('a sentence moves on to the next block when it has more of its words', async () => {
+  const said = ['I added a retry.', 'It gives up in the end.', 'It runs npm, filtered to upload, and then git.', 'Then it is done.', 'Nothing was pushed.']
+  expect(placed(BLOCKS, said).under).toEqual([[0], [1], [3], [3], [4]])
+})
+
+test('a summary that ends on the closing words leaves the whole reply to be read', async () => {
+  const reply = 'I fixed the upload.\n\nThe server was slow.\n\nThe cache was cold.\n\nNothing was pushed.'
+  const { original, script } = placed(reply, ['In short, the tests pass and nothing was pushed.'])
+  expect(script.rest()).toEqual(original)
+})
+
+test('a sentence said word for word is found behind a long list', async () => {
+  const orders = Array.from({ length: 30 }, (_, i) => `- \`ord_${i}f3a\``).join('\n')
+  const reply = `These orders failed:\n\n${orders}\n\nI retried each of them and all went through.`
+  const said = ['These orders failed.', 'Thirty are listed on the screen.', 'I retried each of them and all went through.']
+  expect(placed(reply, said).under.at(-1)).toEqual([31])
 })
 
 test('the reply goes to Haiku as it is, and its sentences take the place of one pending segment', async ($, on) => {

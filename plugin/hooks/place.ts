@@ -14,12 +14,14 @@ const words = (text: string): Set<string> => new Set(text.toLowerCase().match(/[
 const MATCH = 0.45
 /** What each part passed over takes from a match, so that the nearer of two wins. */
 const PASSED = 0.04
+/** The most that passing over parts takes, however many, so that a full match is found past a long list. */
+const MOST = 0.5
 /** How far further on a later sentence may be and still bear an earlier one out. */
 const NEAR = 2
 
 /**
  * The part a sentence repeats. `whole` when it covers all of it, and `sure` when
- * it has most of what tells the part from the others.
+ * each of the two is mostly what they have in common.
  */
 type Match = { index: number; whole: boolean; sure: boolean }
 
@@ -42,10 +44,10 @@ function aligner(original: readonly Segment[]) {
   }
   const weights = parts.map(sum)
   /**
-   * For each sentence: what it matches, and for each part it could be at, where
-   * the one before it is then best put.
+   * For each sentence: its words, what it matches, and for each part it could be
+   * at, where the one before it is then best put.
    */
-  const sentences: { found: Map<number, Match>; back: Int32Array }[] = []
+  const sentences: { said: string[]; found: Map<number, Match>; back: Int32Array }[] = []
   /** For each part, the score of the best placing that puts the last sentence there. */
   let scores = new Float64Array(parts.length)
 
@@ -56,17 +58,28 @@ function aligner(original: readonly Segment[]) {
       const found = new Map<number, Match>()
       const back = new Int32Array(parts.length)
       const next = new Float64Array(parts.length)
-      // The best placing of the earlier sentences that ends at or before `index`.
-      let best = -Infinity
-      let at = 0
+      // The best placing of the earlier sentences that ends at or before `index`:
+      // the best one near, losing for each part passed over, or the best one
+      // anywhere, which loses no more than the most that can be lost.
+      let near = -Infinity
+      let nearAt = 0
+      let far = -Infinity
+      let farAt = 0
       for (let index = 0; index < parts.length; index++) {
-        best -= PASSED
+        near -= PASSED
         // The first sentence is counted from the start of the reply.
         const here = sentences.length ? scores[index]! : index === 0 ? 0 : -Infinity
-        if (here >= best) {
-          best = here
-          at = index
+        if (here >= near) {
+          near = here
+          nearAt = index
         }
+        if (here >= far) {
+          far = here
+          farAt = index
+        }
+        const isNear = near >= far - MOST
+        const best = isNear ? near : far - MOST
+        const at = isNear ? nearAt : farAt
         back[index] = at
         next[index] = best
         const shared = said.filter(word => parts[index]!.has(word))
@@ -80,11 +93,15 @@ function aligner(original: readonly Segment[]) {
         found.set(index, {
           index,
           whole: original[index]!.kind === 'prose' && shared.length >= 0.7 * parts[index]!.size,
-          sure: shared.length >= 2 && common >= 0.5 * weights[index]!,
+          sure: shared.length >= 2 && common >= 0.7 * Math.max(all, weights[index]!),
         })
       }
       scores = next
-      sentences.push({ found, back })
+      sentences.push({ said, found, back })
+    },
+    /** How many words a sentence and a part have in common, whether or not it is a match. */
+    shared(sentence: number, index: number): number {
+      return sentences[sentence]!.said.filter(word => parts[index]!.has(word)).length
     },
     /** The match of every sentence so far, or null for one that repeats no part where it is. */
     matches(): (Match | null)[] {
@@ -101,33 +118,54 @@ function aligner(original: readonly Segment[]) {
 }
 
 /**
- * Where each sentence is shown. One that repeats nothing gets the range between
- * the matches around it, or up to the next part while no later one has matched.
- * With nothing between the two it gets one of them.
+ * Where each sentence is shown. Prose is said word for word, and only code and
+ * tables are put into other words, so a sentence that repeats nothing is taken to
+ * be about a block: the one just said, or else the first one on the way to the
+ * next match, or a later one there that has two more of its words. With no block
+ * it gets the range between the matches around it, or up to the next part while
+ * no later one has matched.
  */
-function places(matches: readonly (Match | null)[], original: readonly Segment[], length: number) {
+function places(
+  matches: readonly (Match | null)[],
+  original: readonly Segment[],
+  length: number,
+  shared: (sentence: number, index: number) => number,
+) {
   const nextAt: (number | undefined)[] = []
   for (let i = matches.length - 1, next: number | undefined; i >= 0; i--) {
     nextAt[i] = next
     next = matches[i]?.index ?? next
   }
   let previous = -1
+  /** The block the last sentence that repeats nothing was about, which the next is not put before. */
+  let block = 0
   return matches.map((match, i): Pick<Segment, 'kind' | 'start' | 'end'> => {
-    if (match) {
-      previous = match.index
-      const { kind, start, end } = original[match.index]!
+    const at = (index: number) => {
+      const { kind, start, end } = original[index]!
       return { kind, start, end }
     }
-    const before = original[previous]
+    if (match) {
+      previous = match.index
+      return at(match.index)
+    }
     const next = nextAt[i]
+    let about: number | undefined
+    const last = Math.min(next ?? previous + 1, original.length - 1)
+    for (let index = Math.max(previous, block, 0); index <= last; index++) {
+      if (original[index]!.kind === 'prose') continue
+      if (about === undefined || shared(i, index) >= shared(i, about) + 2) about = index
+    }
+    if (about !== undefined) {
+      block = about
+      return at(about)
+    }
+    const before = original[previous]
     if (next === undefined) {
       return { kind: 'prose', start: before?.end ?? 0, end: original[previous + 1]?.end ?? length }
     }
     const after = original[next]!
     if (next > previous + 1) return { kind: 'prose', start: before?.end ?? 0, end: after.start }
-    // What is said of code or a table is often worded unlike it, so a sentence
-    // just before one is taken to be about it.
-    const nearer = after.kind === 'prose' ? (before ?? after) : after
+    const nearer = before ?? after
     return { kind: 'prose', start: nearer.start, end: nearer.end }
   })
 }
@@ -194,7 +232,7 @@ export function transcript(markdown: string, original: readonly Segment[]) {
       }
       const matches = align.matches()
       const corrected: Segment[] = []
-      places(matches, original, markdown.length).forEach((place, i) => {
+      places(matches, original, markdown.length, align.shared).forEach((place, i) => {
         const old = sentences[i]!
         if (old.start === place.start && old.end === place.end) return
         sentences[i] = { ...old, ...place }
