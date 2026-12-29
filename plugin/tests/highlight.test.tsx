@@ -122,16 +122,21 @@ const THEMES = [
   ['auto', '', 'selectionBg', 'suggestion'],
   ['custom:mine', '', 'selectionBg', 'suggestion'],
 ] as const
+/** In 16 colors, where the brand's tints would not show. */
+const FEW = ['light', 'xterm', 'yellow', 'yellow'] as const
 
 test('the highlight takes the brand color that shows in the theme', async ($, on) => {
   let background = ''
+  let term = ''
   on('env.get', { name: 'COLORFGBG' }, () => ({ value: background || undefined }))
+  on('env.get', { name: 'TERM' }, () => ({ value: term || undefined }))
   const reply = 'Read this.\n\n```\nx\n```'
   const options = { theme: '' }
   const t = await reading($, on, reply, options)
-  for (const [theme, colorfgbg, tint, side] of THEMES) {
+  for (const [theme, colorfgbg, tint, side] of [...THEMES, FEW]) {
     options.theme = theme
-    background = colorfgbg
+    background = colorfgbg === 'xterm' ? '' : colorfgbg
+    term = colorfgbg === 'xterm' ? colorfgbg : ''
     await t.says('idle')
     await t.says('reading', 's0')
     expect(seen(await t.draw()).tints).toEqual([tint])

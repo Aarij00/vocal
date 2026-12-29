@@ -20,7 +20,7 @@ const FULL = 42
 /** Between the controls and what is said about the one pointed at. */
 const HINT_GAP = 4
 
-/** The row that has the permanent button. */
+/** The reply row that keeps the controls under it. */
 let latest: string | undefined
 
 /** Puts the permanent row under the last reply, or takes it away when there is none. */

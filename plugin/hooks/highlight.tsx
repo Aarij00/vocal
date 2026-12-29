@@ -123,22 +123,27 @@ export function forgetReplies() {
   marked = new Map()
 }
 
-/**
- * The brand's colors for a light or a dark theme. In the ANSI themes a quiet one
- * of the terminal's. `auto` follows the terminal's background, which is known
- * only where the terminal says it in COLORFGBG.
- */
+/** Whether a theme is light, where that can be known. */
+async function lightness($: $, theme: string): Promise<'dark' | 'light' | undefined> {
+  const named = /^(dark|light)(-|$)/.exec(theme)?.[1] as 'dark' | 'light' | undefined
+  if (named || theme !== 'auto') return named
+  // "foreground;background", as ANSI color numbers: 7 and 9 to 15 are light.
+  const background = Number.parseInt((await $.env.get('COLORFGBG'))?.split(';').at(-1) ?? '', 10)
+  if (Number.isNaN(background)) return undefined
+  return background <= 6 || background === 8 ? 'dark' : 'light'
+}
+
+/** The brand's colors for a light or a dark theme. In the ANSI themes a quiet one of the terminal's. */
 async function themeColors($: $): Promise<typeof colors> {
   try {
     const theme = String((await $.config.list()).find(row => row.key === 'theme')?.value)
     if (theme.includes('ansi')) return { tint: 'userMessageBackground', side: 'suggestion' }
-    if (/^dark(-|$)/.test(theme)) return DARK
-    if (/^light(-|$)/.test(theme)) return LIGHT
-    if (theme !== 'auto') return PLAIN
-    // "foreground;background", as ANSI color numbers: 7 and 9 to 15 are light.
-    const background = Number.parseInt((await $.env.get('COLORFGBG'))?.split(';').at(-1) ?? '', 10)
-    if (Number.isNaN(background)) return PLAIN
-    return background <= 6 || background === 8 ? DARK : LIGHT
+    const kind = await lightness($, theme)
+    if (!kind) return PLAIN
+    // In 16 colors both brand tints come out as the terminal's own background.
+    const few = !(await $.env.get('COLORTERM')) && /^(xterm|screen|linux|ansi|vt100|rxvt)$/.test((await $.env.get('TERM')) ?? '')
+    if (few) return { tint: kind === 'dark' ? 'blue' : 'yellow', side: 'yellow' }
+    return kind === 'dark' ? DARK : LIGHT
   } catch {
     return PLAIN
   }
