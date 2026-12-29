@@ -65,8 +65,7 @@ test('setup without the developer tools says how to get them and changes nothing
   const answer = await $.command.run(typed('vocal-setup'))
   expect(answer.text).toContain('xcode-select --install')
   expect(answer.text).toContain('Nothing was changed')
-  expect(state.runs).toEqual([['/usr/bin/xcode-select', '--print-path']])
-  expect(state.writes).toHaveLength(0)
+  expect(state.runs.map(argv => argv.slice(2))).toEqual([['check']])
   expect(state.hookEnvCalls).toBe(0)
 })
 
@@ -79,7 +78,7 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
   expect(answer.text).toContain('Keep working')
   expect((await $.command.run(typed('vocal-setup'))).text).toContain('still being set up')
   await until(() => state.toasts.includes('Vocal: Setting up the voice'))
-  expect(state.runs.filter(argv => argv.includes('build') && !argv.includes('--show-bin-path'))).toHaveLength(1)
+  expect(state.runs.filter(argv => argv[2] === 'program')).toHaveLength(1)
   state.voice = { ...state.voice, detail: 'Downloading Python' }
   await clock.advance(2000)
   await pause()
@@ -95,16 +94,36 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
     'Vocal: Downloading Python',
     '',
   ])
-  const build = state.runs.find(argv => argv.includes('build'))!
-  expect(build).toContain('/data/build')
-  expect(build).toContain('vocal')
-  const install = state.runs.find(argv => argv[0] === '/bin/sh')!
-  for (const file of ['install.sh', 'worker.py', 'requirements.txt']) expect(install[2]).toContain(file)
-  expect(install[4]).toBe('/data')
-  expect(install[6]).toContain('/kokoro')
-  expect(state.writes).toEqual([{ path: '/data/installed.json', content: `{"version":${PROGRAM}}` }])
+  const build = state.runs.find(argv => argv[2] === 'program')!
+  expect(build[0]).toBe('/bin/bash')
+  expect(build[1]).toContain('/setup.sh')
+  expect(build[3]).toBe('/data')
   expect(state.runs).toContainEqual(['/data/bin/vocal', '--start', '--dir', '/Users/me/.vocal'])
 })
+
+test('a build that fails says why, and leaves the running program alone', async ($, on) => {
+  const { state, sent } = world(on, { built: false })
+  state.broken = "Vocal did not build. main.swift:1:1: error: cannot find 'x' in scope"
+  await $.command.run(typed('vocal-setup'))
+  await until(() => state.messages.includes(state.broken))
+  expect(sent('/shutdown')).toHaveLength(0)
+  expect(state.runs.filter(argv => argv[1] === '--start')).toHaveLength(0)
+  // Nothing is left that would stop another try.
+  state.broken = ''
+  expect((await $.command.run(typed('vocal-setup'))).text).toContain('Keep working')
+})
+
+for (const isFullscreen of [true, false]) {
+  test(`setup in ${isFullscreen ? 'fullscreen says nothing about' : 'classic mode says what needs'} fullscreen`, async ($, on) => {
+    const { state } = world(on, { built: false })
+    state.voice = { name: 'Kokoro', state: 'ready', detail: '' }
+    await $.command.run({ ...typed('vocal-setup'), presentation: { isFullscreen, columns: 80 } })
+    await until(() => state.messages.some(message => message.startsWith('Vocal is ready')))
+    const said = state.messages.find(message => message.startsWith('Vocal is ready'))!
+    expect(said.includes('/tui fullscreen')).toBe(!isFullscreen)
+    expect(said.includes('The shortcuts work without it.')).toBe(!isFullscreen)
+  })
+}
 
 test('setup says why a voice failed, and does not follow a slow one for ever', async ($, on) => {
   const { state, clock } = world(on, { built: false })
@@ -125,12 +144,13 @@ test('setup says why a voice failed, and does not follow a slow one for ever', a
 test('the check says what works and what is missing', async ($, on) => {
   const { state } = world(on, { built: false, tools: false })
   const missing = await $.command.run(typed('vocal-check'))
-  expect(missing.text).toContain('Apple developer tools: missing')
+  expect(missing.text).toContain('command line tools are needed and are not installed')
   expect(missing.text).toContain('Program: not built')
   expect(missing.text).toContain('Running: no')
   state.built = state.tools = true
   state.problems = ['"banana" is not a usable shortcut for Stop, so Option+X is used.']
   const working = await $.command.run(typed('vocal-check'))
+  expect(working.text).toContain('This Mac has what Vocal needs.')
   expect(working.text).toContain('Program: built')
   expect(working.text).toContain('read/pause Option+R')
   expect(working.text).toContain('Problem: "banana"')

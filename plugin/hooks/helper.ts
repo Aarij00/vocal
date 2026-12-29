@@ -7,7 +7,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
-import { follow, forgetReplies, moved } from './highlight'
+import { follow, forgetReplies, isClassic, moved } from './highlight'
 import type { Segment } from './segments'
 
 type $ = EngineInterface
@@ -387,8 +387,7 @@ export async function goodbye($: $) {
 /** What works and what is missing. */
 export async function check($: $, wording: string): Promise<string> {
   const lines: string[] = []
-  const tools = await hasTools($)
-  lines.push(`Apple developer tools: ${tools ? 'installed' : 'missing (run: xcode-select --install)'}`)
+  lines.push((await needs($)).text)
   const state = await installed($)
   lines.push(
     `Program: ${
@@ -427,20 +426,27 @@ export async function check($: $, wording: string): Promise<string> {
   return lines.join('\n')
 }
 
-async function hasTools($: $) {
+/** Runs setup.sh, which /vocal-setup shares with those who set Vocal up from a shell. */
+function script($: $, args: string[], timeoutMs: number) {
+  return $.process.run(['/bin/bash', `${$.plugin.root}/setup.sh`, ...args], { timeoutMs })
+}
+
+/** Whether this Mac has what Vocal needs, in words. Changes nothing. */
+async function needs($: $): Promise<{ isMet: boolean; text: string }> {
   try {
-    // Asked in this order: without the tools, xcrun opens an install window.
-    if ((await $.process.run(['/usr/bin/xcode-select', '--print-path'])).exitCode !== 0) return false
-    return (await $.process.run(['/usr/bin/xcrun', '--find', 'swift'])).exitCode === 0
+    const { exitCode, stdout } = await script($, ['check'], 30000)
+    if (stdout.trim()) return { isMet: exitCode === 0, text: stdout.trim() }
   } catch {
-    return false
+    // Said below.
   }
+  return { isMet: false, text: 'This Mac could not be checked.' }
 }
 
 /** How long setup follows the voice before it stops waiting. */
 const VOICE_WAIT = 600000
 /** What to tell someone who wants to hear a reply before setup is done. */
 export const WAIT = "Vocal is still being set up. Speak works as soon as it is ready."
+const CLASSIC = 'The Vocal row and the highlighting need fullscreen mode (/tui fullscreen). The shortcuts work without it.'
 /** Whether this session is setting the program up. */
 export let isSettingUp = false
 
@@ -478,9 +484,8 @@ async function followVoice($: $, voice: Status['voice']) {
  */
 export async function setup($: $): Promise<string> {
   if (isSettingUp) return WAIT
-  if (!(await hasTools($))) {
-    return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /vocal-setup again. Nothing was changed."
-  }
+  const { isMet, text } = await needs($)
+  if (!isMet) return `${text}\nNothing was changed.`
   isSettingUp = true
   void install($)
     .catch((error: unknown) => `Vocal was not set up: ${error instanceof Error ? error.message : error}. Run /vocal-setup again to retry.`)
@@ -493,39 +498,23 @@ export async function setup($: $): Promise<string> {
 
 /** Builds, installs and starts the program, and waits for its voice. Says how it ended. */
 async function install($: $): Promise<string> {
-  const { data, program } = await locate($)
-  const build = [
-    '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'vocal',
-    '--package-path', `${$.plugin.root}/helper`, '--scratch-path', `${data}/build`,
-  ]
+  const { data } = await locate($)
   progress($, 'Building. This takes about a minute.')
-  const built = await $.process.run(build, { timeoutMs: 600000 })
+  const built = await script($, ['program', data], 600000)
   progress($)
   if (built.exitCode !== 0) {
-    const errors = `${built.stdout}\n${built.stderr}`.split('\n').filter(line => line.includes('error:'))
-    return `Vocal did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
+    const why = built.stdout.split('\n').find(line => line.startsWith('error: '))
+    return why?.slice(7, 320) ?? 'Vocal did not build.'
   }
-  const where = await $.process.run([...build, '--show-bin-path'], { timeoutMs: 60000 })
-  // The program is moved into place, because writing over a program that ran
-  // stops macOS from running it again. Beside it go the files the program needs
-  // to download the better voice.
-  const copied = await $.process.run([
-    '/bin/sh', '-c',
-    'mkdir -p "$1/bin" "$1/voice" && cp "$3/install.sh" "$3/worker.py" "$3/requirements.txt" "$1/voice/" && cp "$2/vocal" "$1/bin/vocal.new" && mv -f "$1/bin/vocal.new" "$1/bin/vocal"',
-    'sh', data, where.stdout.trim(), `${$.plugin.root}/kokoro`,
-  ])
-  if (copied.exitCode !== 0) return `Vocal was built but could not be copied to ${data}.`
-  await $.fs.write(`${data}/installed.json`, JSON.stringify({ version: PROGRAM }))
   // Stopped only now, so that a session that restarts it gets the new one.
   await stop($)
-  // The build folder is large and only needed again after an update.
-  await $.process.run(['/bin/rm', '-rf', `${data}/build`])
   greeted = false
   told.clear()
   await start($)
   try {
     const { keys, voice } = await status($)
-    return outcome(await followVoice($, voice), keys)
+    const said = outcome(await followVoice($, voice), keys)
+    return isClassic ? `${said} ${CLASSIC}` : said
   } catch {
     return 'Vocal is installed but the program is not answering. Run /vocal-check to see why.'
   }

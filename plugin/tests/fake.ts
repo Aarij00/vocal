@@ -19,7 +19,8 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     tools: options.tools ?? true,
     requests: [] as Request[],
     runs: [] as (readonly string[])[],
-    writes: [] as { path: string; content: string }[],
+    /** Why the next build fails, when it does. */
+    broken: '',
     messages: [] as string[],
     hookEnvCalls: 0,
     reading: { state: 'idle' } as Record<string, string>,
@@ -73,21 +74,25 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     return done(state.built)
   })
   on('fs.read', () => done(JSON.stringify({ version: state.version })))
-  on('fs.write', (_: any, e: any) => {
-    state.writes.push({ path: e.path, content: e.text })
-    state.version = JSON.parse(e.text).version
-    state.built = true
-    return done(undefined)
-  })
   on('process.run', (_: any, e: any) => {
     const argv: string[] = e.argv
     state.runs.push(argv)
-    if (argv[0] === '/usr/bin/xcode-select') return ran(state.tools ? 0 : 2)
+    if (argv[1]?.endsWith('/setup.sh')) {
+      if (argv[2] === 'check') {
+        return state.tools
+          ? ran(0, 'This Mac has what Vocal needs.\n')
+          : ran(1, "Apple's command line tools are needed and are not installed. Run `xcode-select --install`, then set up again.\n")
+      }
+      if (state.broken) return ran(1, `error: ${state.broken}\n`)
+      state.built = true
+      state.version = PROGRAM
+      return ran(0)
+    }
     if (argv[1] === '--start') {
       if (!state.running) state.running = PROGRAM
       return ran(0)
     }
-    return ran(0, argv.includes('--show-bin-path') ? '/data/build/release\n' : '')
+    return ran(0)
   })
   on('http.fetch', async (_: any, e: any) => {
     const route = e.url.replace('http://vocal', '')

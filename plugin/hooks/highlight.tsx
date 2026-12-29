@@ -51,7 +51,7 @@ let links = false
 /** What the program last said. */
 let heard: Reading = { state: 'idle' }
 /** Classic mode cannot draw again what it has printed. */
-let isClassic = false
+export let isClassic = false
 
 /** The assistant's rows with text, oldest first. */
 export async function assistantRows($: $): Promise<{ id: string; text: string }[]> {
@@ -84,7 +84,7 @@ function rowsOf(rows: readonly { id: string; text: string }[], answer: string): 
   return found
 }
 
-/** Told by each drawing which display mode the session is in. */
+/** Told by each drawing, and by /vocal-setup, which display mode the session is in. */
 export function displayMode(classic: boolean) {
   isClassic = classic
 }

@@ -4,7 +4,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, shareKeys, userSent } from './helper'
-import { assistantRows } from './highlight'
+import { assistantRows, displayMode } from './highlight'
 import { cancel, deliver, readRow, report } from './relay'
 import { forgetLatest, markLatest, registerRows } from './rows'
 
@@ -116,10 +116,11 @@ export const register: Register = (on, options) => {
     return ended
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'vocal-setup' }, async $ => ({
-    text: await setup($),
-    isTextDisplayOnly: true as const,
-  })).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
+  on('command.run', { command: 'vocal-setup' }, async ($, e) => {
+    // A session with no reply yet has drawn nothing that would tell its mode.
+    displayMode(e.presentation?.isFullscreen === false)
+    return { text: await setup($), isTextDisplayOnly: true as const }
+  }).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
 
   on('command.run', { command: 'vocal-check' }, async $ => ({
     text: await check($, report()),
