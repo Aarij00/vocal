@@ -30,7 +30,7 @@ export function cancel() {
   worded.clear()
 }
 
-/** The line /speak-check shows. */
+/** The line /vocal-check shows. */
 export function report(): string {
   if (failure === undefined) return 'Wording by Haiku: not used yet in this session'
   if (failure === null) return 'Wording by Haiku: the last reply worked'
@@ -163,7 +163,7 @@ export async function press($: $, row: string, text: string) {
     return
   }
   const send: Send = async reply => {
-    if (!(await play($, reply))) void $.ui.toast('Speak It is not answering. Run /speak-check to see why.')
+    if (!(await play($, reply))) void $.ui.toast('Vocal is not answering. Run /vocal-check to see why.')
   }
   const heard = reading.state !== 'idle' && isOnRow(reading.replyId ?? '', row) ? replyById(reading.replyId!) : undefined
   if (heard) await send(heard)

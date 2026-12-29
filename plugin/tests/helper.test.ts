@@ -80,7 +80,7 @@ test('a newer program is left running and the user is told to restart', async ($
   await until(() => state.messages.length === 1)
   await clock.advance(2000)
   await pause()
-  expect(state.messages).toEqual(['A newer version of Speak It is running. Restart this session to use it.'])
+  expect(state.messages).toEqual(['A newer version of Vocal is running. Restart this session to use it.'])
   expect(sent('/shutdown')).toHaveLength(0)
 })
 

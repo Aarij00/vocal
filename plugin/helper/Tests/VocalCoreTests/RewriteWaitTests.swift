@@ -1,5 +1,5 @@
 import Testing
-@testable import SpeakCore
+@testable import VocalCore
 
 /// A segment whose better words are still on their way.
 @MainActor

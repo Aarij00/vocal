@@ -15,7 +15,7 @@ type $ = EngineInterface
 
 /**
  * The program this plugin needs. Raise it, together with `programVersion` in
- * helper/Sources/speak-it/Service.swift, whenever people have to run setup
+ * helper/Sources/vocal/Service.swift, whenever people have to run setup
  * again to get a change.
  */
 export const PROGRAM = 6
@@ -60,9 +60,9 @@ export type Installed = 'missing' | 'old' | 'ready' | 'newer'
 
 /** What to tell someone when the program cannot be used. */
 export const NOT_READY: Record<Exclude<Installed, 'ready'>, string> = {
-  missing: 'To have replies read aloud, run /speak-setup once.',
-  old: 'Speak It was updated. Run /speak-setup again to keep reading replies aloud.',
-  newer: 'Speak It was updated in another session. Restart this session to use it.',
+  missing: 'To have replies read aloud, run /vocal-setup once.',
+  old: 'Vocal was updated. Run /vocal-setup again to keep reading replies aloud.',
+  newer: 'Vocal was updated in another session. Restart this session to use it.',
 }
 
 let settings: Settings = { speed: 1, keys: {} }
@@ -104,7 +104,7 @@ export async function locate($: $): Promise<Paths> {
   if (paths) return paths
   // Set only by automated runs, which must not touch the real program, play
   // sound or take shortcuts.
-  const test = await $.env.get('SPEAK_IT_TEST_DIR')
+  const test = await $.env.get('VOCAL_TEST_DIR')
   const home = (await $.env.get('HOME')) ?? ''
   if (!home) throw new Error('HOME is not set')
   let data = test ? `${test}/data` : ''
@@ -114,10 +114,10 @@ export async function locate($: $): Promise<Paths> {
     } catch {
       data = ''
     }
-    data ||= `${home}/Library/Application Support/speak-it`
+    data ||= `${home}/Library/Application Support/vocal`
   }
-  const run = test ? `${test}/run` : `${home}/.speak-it`
-  const socket = `${run}/speak.sock`
+  const run = test ? `${test}/run` : `${home}/.vocal`
+  const socket = `${run}/vocal.sock`
   if (new TextEncoder().encode(socket).length > SOCKET_LIMIT) {
     throw new Error(`the socket path is too long for macOS: ${socket}`)
   }
@@ -125,7 +125,7 @@ export async function locate($: $): Promise<Paths> {
     data,
     run,
     socket,
-    program: `${data}/bin/speak-it`,
+    program: `${data}/bin/vocal`,
     options: test ? ['--mute', '--no-shortcuts', '--test-control'] : [],
   }
   return paths
@@ -146,7 +146,7 @@ export async function installed($: $): Promise<Installed> {
 /** Sends one request. Rejects when the program cannot be reached. */
 async function post($: $, route: string, body: Record<string, unknown> = {}, timeoutMs = 5000) {
   const { socket } = await locate($)
-  const response = await $.http.fetch(`http://speak-it${route}`, {
+  const response = await $.http.fetch(`http://vocal${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version: PROGRAM, session: me, ...body }),
@@ -196,7 +196,7 @@ export async function hello($: $): Promise<Status> {
   if (answer.status === 409) {
     const theirs = Number(answer.body.version)
     if (theirs > PROGRAM) {
-      say($, 'A newer version of Speak It is running. Restart this session to use it.')
+      say($, 'A newer version of Vocal is running. Restart this session to use it.')
       throw new Error('newer program')
     }
     // An older program is still running: replace it with the one built for this plugin.
@@ -389,7 +389,7 @@ export async function check($: $, wording: string): Promise<string> {
   const state = await installed($)
   lines.push(
     `Program: ${
-      { missing: 'not built (run /speak-setup)', old: 'out of date (run /speak-setup)', ready: 'built', newer: 'newer than this session (restart it)' }[state]
+      { missing: 'not built (run /vocal-setup)', old: 'out of date (run /vocal-setup)', ready: 'built', newer: 'newer than this session (restart it)' }[state]
     }`,
   )
   let running: Status | undefined
@@ -441,16 +441,16 @@ let followed = 0
 
 /** One line by the prompt that setup keeps up to date; no text takes it away. A line may stay a minute. */
 function progress($: $, text?: string) {
-  $.ui.toast(text && `Speak It: ${text}`, { place: 'bar', key: 'setup', timeoutMs: 60000 })
+  $.ui.toast(text && `Vocal: ${text}`, { place: 'bar', key: 'setup', timeoutMs: 60000 })
 }
 
 /** What setup says about how it ended. */
 function outcome({ state, detail }: Status['voice'], keys: Status['keys']) {
   const press = `press ${shortcut(keys.toggle)} to hear the last reply.`
-  if (state === 'ready') return `Speak It is ready: ${press}`
-  const works = `Speak It works with your Mac's own voice: ${press}`
+  if (state === 'ready') return `Vocal is ready: ${press}`
+  const works = `Vocal works with your Mac's own voice: ${press}`
   if (state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
-  return `${works} The better voice could not be set up: ${detail.replace(/\.$/, '')}. Run /speak-setup again to retry.`
+  return `${works} The better voice could not be set up: ${detail.replace(/\.$/, '')}. Run /vocal-setup again to retry.`
 }
 
 /**
@@ -476,11 +476,11 @@ async function followVoice($: $, voice: Status['voice'], keys: Status['keys']) {
 /** Builds, installs and starts the program. Answers in a sentence or two. */
 export async function setup($: $): Promise<string> {
   if (!(await hasTools($))) {
-    return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /speak-setup again. Nothing was changed."
+    return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /vocal-setup again. Nothing was changed."
   }
   const { data, program } = await locate($)
   const build = [
-    '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'speak-it',
+    '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'vocal',
     '--package-path', `${$.plugin.root}/helper`, '--scratch-path', `${data}/build`,
   ]
   progress($, 'Building. This takes about a minute.')
@@ -488,7 +488,7 @@ export async function setup($: $): Promise<string> {
   progress($)
   if (built.exitCode !== 0) {
     const errors = `${built.stdout}\n${built.stderr}`.split('\n').filter(line => line.includes('error:'))
-    return `Speak It did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
+    return `Vocal did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
   }
   const where = await $.process.run([...build, '--show-bin-path'], { timeoutMs: 60000 })
   // The program is moved into place, because writing over a program that ran
@@ -496,10 +496,10 @@ export async function setup($: $): Promise<string> {
   // to download the better voice.
   const copied = await $.process.run([
     '/bin/sh', '-c',
-    'mkdir -p "$1/bin" "$1/voice" && cp "$3/install.sh" "$3/worker.py" "$3/requirements.txt" "$1/voice/" && cp "$2/speak-it" "$1/bin/speak-it.new" && mv -f "$1/bin/speak-it.new" "$1/bin/speak-it"',
+    'mkdir -p "$1/bin" "$1/voice" && cp "$3/install.sh" "$3/worker.py" "$3/requirements.txt" "$1/voice/" && cp "$2/vocal" "$1/bin/vocal.new" && mv -f "$1/bin/vocal.new" "$1/bin/vocal"',
     'sh', data, where.stdout.trim(), `${$.plugin.root}/kokoro`,
   ])
-  if (copied.exitCode !== 0) return `Speak It was built but could not be copied to ${data}.`
+  if (copied.exitCode !== 0) return `Vocal was built but could not be copied to ${data}.`
   await $.fs.write(`${data}/installed.json`, JSON.stringify({ version: PROGRAM }))
   // Stopped only now, so that a session that restarts it gets the new one.
   await stop($)
@@ -517,6 +517,6 @@ export async function setup($: $): Promise<string> {
       `Until then, press ${shortcut(keys.toggle)} to hear the last reply in your Mac's own voice.`
     )
   } catch {
-    return 'Speak It is installed but the program is not answering. Run /speak-check to see why.'
+    return 'Vocal is installed but the program is not answering. Run /vocal-check to see why.'
   }
 }

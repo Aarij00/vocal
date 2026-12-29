@@ -91,7 +91,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     return ran(0, argv.includes('--show-bin-path') ? '/data/build/release\n' : '')
   })
   on('http.fetch', async (_: any, e: any) => {
-    const route = e.url.replace('http://speak-it', '')
+    const route = e.url.replace('http://vocal', '')
     const body = JSON.parse(e.init.body)
     if (!state.running) {
       state.refused++

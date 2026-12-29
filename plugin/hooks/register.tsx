@@ -42,9 +42,9 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await $.command.register({ name: 'speak-setup', description: 'Build and start the program that reads replies aloud' })
-    await $.command.register({ name: 'speak-check', description: 'Show what reading aloud has and what is missing' })
-    await $.command.register({ name: 'speak-bar', description: 'Show or hide the reading controls under the prompt' })
+    await $.command.register({ name: 'vocal-setup', description: 'Build and start the program that reads replies aloud' })
+    await $.command.register({ name: 'vocal-check', description: 'Show what reading aloud has and what is missing' })
+    await $.command.register({ name: 'vocal-bar', description: 'Show or hide the reading controls under the prompt' })
     if (e.isInteractive) {
       const { value } = await $.state.get({ plugin: 'engine', key: 'focus' })
       void focusChanged($, value ?? 'unknown', await $.clock.now()).catch(() => {})
@@ -102,17 +102,17 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'speak-setup' }, async $ => ({
+  on('command.run', { command: 'vocal-setup' }, async $ => ({
     text: await setup($),
     isTextDisplayOnly: true as const,
   })).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
 
-  on('command.run', { command: 'speak-bar' }, async $ => ({
+  on('command.run', { command: 'vocal-bar' }, async $ => ({
     text: (await toggleBar($)) ? 'The bar is hidden.' : 'The bar is shown.',
     isTextDisplayOnly: true as const,
   })).catch(($, e, next) => ({ text: `The bar did not change: ${next.error.message}`, isTextDisplayOnly: true as const }))
 
-  on('command.run', { command: 'speak-check' }, async $ => ({
+  on('command.run', { command: 'vocal-check' }, async $ => ({
     text: await check($, report()),
     isTextDisplayOnly: true as const,
   })).catch(($, e, next) => ({ text: `The check failed: ${next.error.message}`, isTextDisplayOnly: true as const }))

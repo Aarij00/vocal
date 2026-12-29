@@ -20,7 +20,7 @@ test('a finished reply is sent once, waiting for its words', async ($, on) => {
   expect(segments).toHaveLength(1)
   expect(segments[0].pending).toBe(true)
   expect(segments[0].fallback).toEqual(toSegments(REPLY))
-  expect(sent('/reply')[0]!.socketPath).toBe('/Users/me/.speak-it/speak.sock')
+  expect(sent('/reply')[0]!.socketPath).toBe('/Users/me/.vocal/vocal.sock')
 })
 
 test("a subagent's reply and an empty one are not sent", async ($, on) => {
@@ -40,7 +40,7 @@ test('with the program not built, the session works and one message says to run 
   await $.turn.complete(answered(REPLY))
   await clock.advance(30000)
   await pause()
-  expect(state.messages).toEqual(['To have replies read aloud, run /speak-setup once.'])
+  expect(state.messages).toEqual(['To have replies read aloud, run /vocal-setup once.'])
   expect(state.requests).toHaveLength(0)
   expect(state.runs).toHaveLength(0)
   // Setup run in another session is picked up without a restart.
@@ -55,14 +55,14 @@ test('after an update that needs a new program, one message says so and the old 
   await until(() => state.messages.length === 1)
   await clock.advance(30000)
   await pause()
-  expect(state.messages).toEqual(['Speak It was updated. Run /speak-setup again to keep reading replies aloud.'])
+  expect(state.messages).toEqual(['Vocal was updated. Run /vocal-setup again to keep reading replies aloud.'])
   expect(state.requests).toHaveLength(0)
   expect(state.runs).toHaveLength(0)
 })
 
 test('setup without the developer tools says how to get them and changes nothing', async ($, on) => {
   const { state } = world(on, { built: false, tools: false })
-  const answer = await $.command.run(typed('speak-setup'))
+  const answer = await $.command.run(typed('vocal-setup'))
   expect(answer.text).toContain('xcode-select --install')
   expect(answer.text).toContain('Nothing was changed')
   expect(state.runs).toEqual([['/usr/bin/xcode-select', '--print-path']])
@@ -74,46 +74,46 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
   const { state, clock } = world(on, { built: false })
   state.running = 0
   state.voice.detail = 'Setting up the voice'
-  const answer = await $.command.run(typed('speak-setup'))
+  const answer = await $.command.run(typed('vocal-setup'))
   // The command ends, so that the session is not held while the voice downloads.
   expect(answer.text).toContain('a message here says when it is ready')
   await pause()
   state.voice = { ...state.voice, detail: 'Downloading Python' }
   await clock.advance(2000)
   await pause()
-  expect(state.messages.filter(message => message.startsWith('Speak It is ready'))).toEqual([])
+  expect(state.messages.filter(message => message.startsWith('Vocal is ready'))).toEqual([])
   state.voice = { name: 'Kokoro', state: 'ready', detail: '' }
   await clock.advance(2000)
-  await until(() => state.messages.includes('Speak It is ready: press ⌥R to hear the last reply.'))
+  await until(() => state.messages.includes('Vocal is ready: press ⌥R to hear the last reply.'))
   // One line, kept up to date and then taken away.
   expect(state.toasts).toEqual([
-    'Speak It: Building. This takes about a minute.',
+    'Vocal: Building. This takes about a minute.',
     '',
-    'Speak It: Setting up the voice',
-    'Speak It: Downloading Python',
+    'Vocal: Setting up the voice',
+    'Vocal: Downloading Python',
     '',
   ])
   const build = state.runs.find(argv => argv.includes('build'))!
   expect(build).toContain('/data/build')
-  expect(build).toContain('speak-it')
+  expect(build).toContain('vocal')
   const install = state.runs.find(argv => argv[0] === '/bin/sh')!
   for (const file of ['install.sh', 'worker.py', 'requirements.txt']) expect(install[2]).toContain(file)
   expect(install[4]).toBe('/data')
   expect(install[6]).toContain('/kokoro')
   expect(state.writes).toEqual([{ path: '/data/installed.json', content: `{"version":${PROGRAM}}` }])
-  expect(state.runs).toContainEqual(['/data/bin/speak-it', '--start', '--dir', '/Users/me/.speak-it'])
+  expect(state.runs).toContainEqual(['/data/bin/vocal', '--start', '--dir', '/Users/me/.vocal'])
 })
 
 test('setup says why a voice failed, and does not follow a slow one for ever', async ($, on) => {
   const { state, clock } = world(on, { built: false })
   state.voice = { name: 'Samantha', state: 'failed', detail: 'Could not download the voices (curl error 6)' }
-  const failed = await $.command.run(typed('speak-setup'))
+  const failed = await $.command.run(typed('vocal-setup'))
   expect(failed.text).toBe(
-    "Speak It works with your Mac's own voice: press ⌥R to hear the last reply. " +
-      'The better voice could not be set up: Could not download the voices (curl error 6). Run /speak-setup again to retry.',
+    "Vocal works with your Mac's own voice: press ⌥R to hear the last reply. " +
+      'The better voice could not be set up: Could not download the voices (curl error 6). Run /vocal-setup again to retry.',
   )
   state.voice = { name: 'Samantha', state: 'installing', detail: 'Downloading Python' }
-  await $.command.run(typed('speak-setup'))
+  await $.command.run(typed('vocal-setup'))
   await pause()
   for (let i = 0; i < 300; i++) await clock.advance(2000)
   await until(() => state.messages.some(message => message.includes('still downloading and will be used once it is there')))
@@ -121,13 +121,13 @@ test('setup says why a voice failed, and does not follow a slow one for ever', a
 
 test('the check says what works and what is missing', async ($, on) => {
   const { state } = world(on, { built: false, tools: false })
-  const missing = await $.command.run(typed('speak-check'))
+  const missing = await $.command.run(typed('vocal-check'))
   expect(missing.text).toContain('Apple developer tools: missing')
   expect(missing.text).toContain('Program: not built')
   expect(missing.text).toContain('Running: no')
   state.built = state.tools = true
   state.problems = ['"banana" is not a usable shortcut for Stop, so Option+X is used.']
-  const working = await $.command.run(typed('speak-check'))
+  const working = await $.command.run(typed('vocal-check'))
   expect(working.text).toContain('Program: built')
   expect(working.text).toContain('read/pause Option+R')
   expect(working.text).toContain('Problem: "banana"')
@@ -146,7 +146,7 @@ test(
       speed: 1.5,
       keys: { toggle: 'f5', stop: 'banana', back: '', forward: '', slower: '', faster: '' },
     })
-    await $.command.run(typed('speak-check'))
+    await $.command.run(typed('vocal-check'))
     expect(state.messages).toEqual(state.problems)
   },
 )

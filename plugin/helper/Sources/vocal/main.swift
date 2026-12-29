@@ -1,10 +1,10 @@
 import AppKit
-import SpeakCore
+import VocalCore
 
 let usage = """
-    Usage: speak-it --start|--serve --dir <folder> [--idle-exit <seconds>] [--mute]
+    Usage: vocal --start|--serve --dir <folder> [--idle-exit <seconds>] [--mute]
                     [--no-shortcuts] [--test-control] [--label]
-           speak-it --version
+           vocal --version
     """
 var muted = false
 var serve = false
@@ -75,7 +75,7 @@ do {
     exit(1)
 }
 let macVoice = MacVoice()
-// The program is `<data>/bin/speak-it`, and Kokoro lives in `<data>/voice`.
+// The program is `<data>/bin/vocal`, and Kokoro lives in `<data>/voice`.
 let voiceFolder = URL(fileURLWithPath: executablePath())
     .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("voice").path
 let installer = VoiceInstaller(folder: voiceFolder)

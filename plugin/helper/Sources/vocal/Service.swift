@@ -1,5 +1,5 @@
 import Foundation
-import SpeakCore
+import VocalCore
 
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has

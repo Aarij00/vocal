@@ -20,7 +20,7 @@ function withButton(
   onPress: () => void,
 ) {
   return (
-    <Box key={`speak-it-${row}`} flexDirection="column">
+    <Box key={`vocal-${row}`} flexDirection="column">
       {drawing}
       {/* As wide as the reply, so that the pointer can cross the row to the button. */}
       <Box position="absolute" bottom={-1} left={0} right={0} paddingLeft={2} display="none" hover={{ display: 'flex' }}>
@@ -41,7 +41,7 @@ export function registerRows(on: On) {
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.isSummary) return next(e)
     // Read even where nothing is drawn, so that a change of display mode is heard of.
-    const { value } = await $.state.get({ plugin: 'speak-it', key: 'heard', id: e.requestId })
+    const { value } = await $.state.get({ plugin: 'vocal', key: 'heard', id: e.requestId })
     // Classic mode draws nothing again, so it gets neither a mark nor a button.
     const isClassic = e.viewport?.isFullscreen === false
     displayMode(isClassic)

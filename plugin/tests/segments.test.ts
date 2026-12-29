@@ -43,7 +43,7 @@ test('what is not a file path is left as written', async () => {
     'Install @scope/name or owner/repo first.',
     'It is up and/or down 24/7 over TCP/IP, e.g./i.e. always.',
     'Due 12/28/2026, about 1/2 done, with input/output and read/write/run.',
-    'Type /speak-check or /tmp at 3.45 and call /api/v1/users.',
+    'Type /vocal-check or /tmp at 3.45 and call /api/v1/users.',
     'The server is on localhost:3000 or example.com:8080 now.',
     'Keep client.css/server.css in step.',
   ]) {

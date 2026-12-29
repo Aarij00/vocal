@@ -1,10 +1,10 @@
 {
-  "name": "speak-it",
+  "name": "vocal",
   "owner": { "name": "Aarij Ashar" },
   "description": "Hear Claude Code's replies read aloud on your Mac.",
   "plugins": [
     {
-      "name": "speak-it",
+      "name": "vocal",
       "source": "./plugin",
       "description": "Press a shortcut and hear Claude's last reply, with code and tables explained instead of spelled out."
     }

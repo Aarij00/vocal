@@ -1,7 +1,7 @@
 import Foundation
-import SpeakCore
+import VocalCore
 import Testing
-@testable import speak_it
+@testable import vocal
 
 /// Sends one request on its own thread and keeps the socket, so a test can
 /// drop it the way a killed program would.

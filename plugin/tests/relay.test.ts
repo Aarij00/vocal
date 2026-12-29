@@ -61,7 +61,7 @@ test('the reply goes to Haiku as it is, and its sentences take the place of one 
     ['I fixed the upload.', 'The old plan took 2,500 ms.', 'The new plan took 26 ms.', ''],
     ['Nothing was pushed.'],
   ])
-  expect((await $.command.run(typed('speak-check'))).text).toContain('Wording by Haiku: the last reply worked')
+  expect((await $.command.run(typed('vocal-check'))).text).toContain('Wording by Haiku: the last reply worked')
 })
 
 test('a request that fails puts the original in place at once and says why', async ($, on) => {
@@ -81,6 +81,6 @@ test('a request that fails puts the original in place at once and says why', asy
     await until(() => sent('/replace').length > before)
     await pause()
     expect(sent('/replace').at(-1)!.body.segments).toEqual(toSegments(REPLY))
-    expect((await $.command.run(typed('speak-check'))).text).toContain(why)
+    expect((await $.command.run(typed('vocal-check'))).text).toContain(why)
   }
 })

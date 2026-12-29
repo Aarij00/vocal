@@ -1,7 +1,7 @@
 import Carbon.HIToolbox
 import Testing
-@testable import SpeakCore
-@testable import speak_it
+@testable import VocalCore
+@testable import vocal
 
 @MainActor
 final class FakeRegistry: ShortcutRegistry {

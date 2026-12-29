@@ -16,7 +16,7 @@ enum RunFolder {
         guard chmod(path, 0o700) == 0 else { throw Failure(description: "cannot close \(path) to others") }
     }
 
-    static func socketPath(_ folder: String) -> String { folder + "/speak.sock" }
+    static func socketPath(_ folder: String) -> String { folder + "/vocal.sock" }
 
     /// Held for as long as the program runs, so that there is only ever one.
     /// Nil when another copy holds it.

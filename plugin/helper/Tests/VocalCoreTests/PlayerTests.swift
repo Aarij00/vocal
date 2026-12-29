@@ -1,5 +1,5 @@
 import Testing
-@testable import SpeakCore
+@testable import VocalCore
 
 @MainActor
 @Suite struct PlayerTests {

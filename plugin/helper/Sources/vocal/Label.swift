@@ -1,5 +1,5 @@
 import AppKit
-import SpeakCore
+import VocalCore
 
 /// A small floating label that says what a shortcut did, then fades away. It
 /// never takes focus or clicks.

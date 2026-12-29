@@ -41,7 +41,7 @@ async function reading($: any, on: any, reply: string, options: { theme?: string
   /** The message as drawn now. */
   async function draw(row = first.row, text = reply, viewport = { columns: 100, rows: 40, isFullscreen: true }) {
     const ui = await $.ui.mount({
-      plugin: 'speak-it', surface: 'terminal', component: 'AssistantMessage', requestId: row,
+      plugin: 'vocal', surface: 'terminal', component: 'AssistantMessage', requestId: row,
       props: { text, isFirstOfReply: true }, viewport,
     })
     const tree = await ui.drawn()
@@ -195,7 +195,7 @@ test('a turn that wrote in two blocks marks the block being read', async ($, on)
 
 test('an answer that changes nothing writes nothing', async ($, on) => {
   let writes = 0
-  on('state.set', { plugin: 'speak-it', key: 'heard' }, ($: any, e: any, next: any) => (writes++, next(e)))
+  on('state.set', { plugin: 'vocal', key: 'heard' }, ($: any, e: any, next: any) => (writes++, next(e)))
   const t = await reading($, on, TWO)
   await t.says('reading', 's0')
   await t.says('reading', 's0')

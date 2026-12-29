@@ -1,4 +1,4 @@
-# Speak It
+# Vocal
 
 Press **Option+R** and hear Claude Code's last reply, read aloud on your Mac.
 
@@ -11,16 +11,16 @@ You need a Mac with Apple silicon and macOS 14 or later, Claude Code 2.1.358 or 
 In Claude Code:
 
 ```
-/plugin install speak-it --marketplace Aarij00/speak-it
+/plugin install vocal --marketplace Aarij00/vocal
 ```
 
 Then, once:
 
 ```
-/speak-setup
+/vocal-setup
 ```
 
-This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). You can keep working while the voice downloads: a line by the prompt shows its progress, and a message says when it is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/speak-setup` again to retry.
+This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). You can keep working while the voice downloads: a line by the prompt shows its progress, and a message says when it is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
 
 ## Use
 
@@ -35,11 +35,11 @@ The shortcuts work in any app. With several Claude Code tabs open, Option+R read
 
 Nothing is read until you ask for it.
 
-A bar under the prompt does what the shortcuts do, for that session. It shows the play button and its shortcut and, while a reply is being read or is paused, the other controls and the speed. `hide` removes it from every session, and `/speak-bar` brings it back.
+A bar under the prompt does what the shortcuts do, for that session. It shows the play button and its shortcut and, while a reply is being read or is paused, the other controls and the speed. `hide` removes it from every session, and `/vocal-bar` brings it back.
 
 In fullscreen mode (`/tui fullscreen`), the sentence being read is highlighted, the bar can be clicked, and pointing at any reply, old or new, shows a `Read aloud` button under it, which pauses and resumes the reply being read. If the end of a long reply is scrolled out of view, the button also shows above the reply. In the other display mode the bar only shows the shortcuts.
 
-You can change the shortcuts and the starting speed with `/plugin`, in the settings of Speak It. `/speak-check` shows what is working and what is missing.
+You can change the shortcuts and the starting speed with `/plugin`, in the settings of Vocal. `/vocal-check` shows what is working and what is missing.
 
 ## How it works
 
@@ -71,11 +71,11 @@ After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claud
 ## Uninstall
 
 ```
-/plugin uninstall speak-it
-rm -rf ~/.claude/plugins/data/speak-it-* ~/.speak-it
+/plugin uninstall vocal
+rm -rf ~/.claude/plugins/data/vocal-* ~/.vocal
 ```
 
-The background program stops within 30 minutes, or at once with `pkill -x speak-it`.
+The background program stops within 30 minutes, or at once with `pkill -x vocal`.
 
 ## Credits
 

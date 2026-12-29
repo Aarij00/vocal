@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "speak-it",
+    name: "vocal",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "SpeakCore"),
-        .executableTarget(name: "speak-it", dependencies: ["SpeakCore"]),
-        .testTarget(name: "SpeakCoreTests", dependencies: ["SpeakCore", "speak-it"]),
+        .target(name: "VocalCore"),
+        .executableTarget(name: "vocal", dependencies: ["VocalCore"]),
+        .testTarget(name: "VocalCoreTests", dependencies: ["VocalCore", "vocal"]),
     ]
 )

@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import SpeakCore
+import VocalCore
 
 /// System-wide shortcuts through Carbon, which needs no Accessibility permission.
 /// Key events only arrive while an application event loop is running.

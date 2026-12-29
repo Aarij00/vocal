@@ -1,7 +1,7 @@
 {
-  "name": "speak-it",
+  "name": "vocal",
   "version": "1.0.0",
-  "description": "Speak It: press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
+  "description": "Vocal: press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
   "author": { "name": "Aarij Ashar" },
   "types": "./types/index.d.ts",
   "engines": { "claude-code": ">=2.1.358" },
@@ -17,7 +17,7 @@
     "key_toggle": {
       "type": "string",
       "title": "Shortcut: read, pause, resume",
-      "description": "Written like option+r, ctrl+option+space or f5. Empty keeps the default; /speak-check shows the keys in use.",
+      "description": "Written like option+r, ctrl+option+space or f5. Empty keeps the default; /vocal-check shows the keys in use.",
       "default": ""
     },
     "key_stop": {

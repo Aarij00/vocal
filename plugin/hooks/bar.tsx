@@ -17,9 +17,9 @@ export async function refreshBar($: $) {
       said?.keys && !(await $.store.get('hidden'))
         ? { state: said.state, keys: said.keys, ...(said.state === 'idle' ? {} : { speed: said.speed ?? 1 }) }
         : null
-    const { value: shown } = await $.state.get({ plugin: 'speak-it', key: 'bar' })
+    const { value: shown } = await $.state.get({ plugin: 'vocal', key: 'bar' })
     // A write draws the bar again, so only a change is written.
-    if (JSON.stringify(value) !== JSON.stringify(shown ?? null)) await $.state.set({ plugin: 'speak-it', key: 'bar' }, value)
+    if (JSON.stringify(value) !== JSON.stringify(shown ?? null)) await $.state.set({ plugin: 'vocal', key: 'bar' }, value)
   } catch {
     // Reading aloud goes on without the bar.
   }
@@ -41,9 +41,9 @@ export async function toggleBar($: $) {
 async function press($: $, command: string) {
   if (command === 'hide') {
     await toggleBar($)
-    void $.ui.toast('The bar is hidden. /speak-bar brings it back.')
+    void $.ui.toast('The bar is hidden. /vocal-bar brings it back.')
   } else if (!(await pressKey($, command))) {
-    void $.ui.toast('Speak It is not answering. Run /speak-check to see why.')
+    void $.ui.toast('Vocal is not answering. Run /vocal-check to see why.')
   }
 }
 
@@ -55,7 +55,7 @@ export function registerBar(on: On) {
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const line = await next(e)
     if (e.surface !== 'terminal') return line
-    const { value } = await $.state.get({ plugin: 'speak-it', key: 'bar' })
+    const { value } = await $.state.get({ plugin: 'vocal', key: 'bar' })
     if (!value) return line
     const { Box, Text, Button } = $.ui.resolve(e)
 

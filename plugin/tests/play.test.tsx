@@ -23,7 +23,7 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
 
   const mount = (uuid: string, text: string, more: Record<string, unknown> = {}, viewport = SCREEN) =>
     $.ui.mount({
-      plugin: 'speak-it', surface: 'terminal', component: 'AssistantMessage', requestId: uuid,
+      plugin: 'vocal', surface: 'terminal', component: 'AssistantMessage', requestId: uuid,
       props: { text, isFirstOfReply: true, ...more }, viewport,
     })
 
@@ -61,7 +61,7 @@ test('a button is there to show on hover under the reply, and above one whose en
   const tree: any = await ui.drawn()
   await ui.unmount()
   // A keyed box holds the reply as it was, and one box out of the flow that is not drawn at rest.
-  expect(tree.props.key ?? tree.key).toBe('speak-it-old')
+  expect(tree.props.key ?? tree.key).toBe('vocal-old')
   const [own, below] = tree.children ?? tree.props.children
   expect(own.type).toBe('Markdown')
   expect([below.props.position, below.props.display, below.hover, below.props.bottom]).toEqual([
@@ -167,7 +167,7 @@ test('clearing the conversation stops every request and drops the words', async 
 test('with the program not built, a press says to run setup and asks nothing', async ($, on) => {
   const t = await session($, on, { built: false })
   await t.press('old', OLD)
-  expect(t.state.toasts).toEqual(['To have replies read aloud, run /speak-setup once.'])
+  expect(t.state.toasts).toEqual(['To have replies read aloud, run /vocal-setup once.'])
   expect(t.state.asked).toHaveLength(0)
 })
 

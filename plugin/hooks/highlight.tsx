@@ -167,10 +167,10 @@ export async function follow($: $, reading: Reading) {
     // program also answers with no change, to show that it is still there.
     const now = new Map(next.map(({ id, value }) => [id, JSON.stringify(value)]))
     for (const id of marked.keys()) {
-      if (!now.has(id)) await $.state.set({ plugin: 'speak-it', key: 'heard', id }, null)
+      if (!now.has(id)) await $.state.set({ plugin: 'vocal', key: 'heard', id }, null)
     }
     for (const { id, value } of next) {
-      if (marked.get(id) !== now.get(id)) await $.state.set({ plugin: 'speak-it', key: 'heard', id }, value)
+      if (marked.get(id) !== now.get(id)) await $.state.set({ plugin: 'vocal', key: 'heard', id }, value)
     }
     marked = now
   } catch {

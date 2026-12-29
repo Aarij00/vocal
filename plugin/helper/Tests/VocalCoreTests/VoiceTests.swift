@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import SpeakCore
+@testable import VocalCore
 
 /// Stands in for Kokoro: the test decides what it delivers.
 @MainActor

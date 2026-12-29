@@ -1,6 +1,6 @@
 declare module 'claude-code' {
   interface PluginState {
-    'speak-it': {
+    'vocal': {
       /**
        * What a row of the reply being read is drawn from: whether the reading is
        * paused, and the part to mark, which is the message's stored text, the

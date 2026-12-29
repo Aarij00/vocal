@@ -1,4 +1,4 @@
-import SpeakCore
+import VocalCore
 
 let fakeRate = 1000.0
 

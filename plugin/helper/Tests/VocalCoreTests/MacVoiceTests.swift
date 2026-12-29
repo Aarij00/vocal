@@ -1,5 +1,5 @@
 import Testing
-@testable import SpeakCore
+@testable import VocalCore
 
 /// The built-in voice writes into memory, so these make no sound.
 @MainActor

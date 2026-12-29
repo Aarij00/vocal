@@ -1,6 +1,6 @@
 import AVFoundation
 import Testing
-@testable import SpeakCore
+@testable import VocalCore
 
 /// The real audio engine, rendering offline: no audio device and no sound.
 @MainActor
