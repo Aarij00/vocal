@@ -23,6 +23,10 @@ import re
 import sys
 import threading
 
+# onnxruntime sends usage data to Microsoft and keeps a device identifier in the
+# user's Library unless this is set before it is imported.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 import numpy as np
 import onnxruntime as rt
 from kokoro_onnx import SAMPLE_RATE, Kokoro
