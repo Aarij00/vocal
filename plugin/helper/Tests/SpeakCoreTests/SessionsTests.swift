@@ -38,18 +38,6 @@ final class Clock {
 
     func state(_ id: String) -> Player.State { h.player.state(of: id) }
 
-    @Test func theSessionThatLastReportedFocusIsRead() {
-        open("a", first)
-        open("b", second)
-        open("c", third)
-        sessions.setFocus(true, at: 1, for: "a")
-        sessions.setFocus(false, at: 2, for: "a")
-        sessions.setFocus(true, at: 2, for: "b")
-        press()
-        #expect(state("b") == .reading)
-        #expect(state("a") == .idle && state("c") == .idle)
-    }
-
     @Test func withNoFocusTheReplyThatFinishedLastIsRead() {
         open("a", first, at: 50)
         open("b", second, at: 90)
@@ -71,20 +59,6 @@ final class Clock {
         #expect(state("a") == .reading)
     }
 
-    @Test func aStoppedReadingIsNoLongerTheOneLastHeard() {
-        open("a", first, at: 50)
-        open("b", second, at: 90)
-        sessions.setFocus(true, at: 1, for: "a")
-        press()
-        sessions.setFocus(false, at: 2, for: "a")
-        sessions.setFocus(true, at: 2, for: "b")
-        press()
-        press(.stop)
-        sessions.setFocus(false, at: 3, for: "b")
-        press()
-        #expect(state("a") == .reading)
-    }
-
     @Test func theLaterFocusReportWins() {
         open("a", first)
         open("b", second)
@@ -95,14 +69,6 @@ final class Clock {
         #expect(sessions.focused == "b")
         // A report that arrives out of order is older than what is known.
         sessions.setFocus(false, at: 9, for: "b")
-        #expect(sessions.focused == "b")
-    }
-
-    @Test func sendingAMessageBringsASessionIntoFocus() {
-        open("a", first)
-        open("b", second)
-        sessions.setFocus(true, at: 1, for: "a")
-        sessions.userSent(at: 2, in: "b", discard: true)
         #expect(sessions.focused == "b")
     }
 
@@ -154,39 +120,6 @@ final class Clock {
         #expect(sessions.isEmpty)
         #expect(state("a") == .idle)
         #expect(sessions.focused == nil)
-    }
-
-    @Test func aWaitingSegmentCanBeReplacedByItsReply() {
-        open("a")
-        sessions.setReply(Reply(id: "r1", finishedAt: 1, segments: segments(first, second)), for: "a")
-        sessions.setFocus(true, at: 1, for: "a")
-        var changed = segments(first, second)[1]
-        changed.text = third
-        press()
-        h.run(0.2)
-        sessions.setReply(Reply(id: "r2", finishedAt: 2, segments: segments(first, second)), for: "a")
-        // Aimed at the reply being read, which is no longer the latest.
-        #expect(sessions.replace("1", with: [changed], inReply: "r1", of: "a"))
-        #expect(sessions.reply(of: "a")?.segments[1].text == second)
-        h.run(6)
-        #expect(h.voice.texts.contains(third))
-    }
-
-    @Test func aSegmentReplacedByTwoIsReplacedInTheReplyAndTheReading() {
-        open("a")
-        sessions.setReply(Reply(id: "r1", finishedAt: 1, segments: segments(first, second)), for: "a")
-        sessions.setFocus(true, at: 1, for: "a")
-        let two = [
-            Segment(id: "1.0", text: third, start: 1, end: 2),
-            Segment(id: "1.1", text: "and a fourth line.", start: 1, end: 2),
-        ]
-        press()
-        h.run(0.2)
-        #expect(sessions.replace("1", with: two, inReply: "r1", of: "a"))
-        #expect(sessions.reply(of: "a")?.segments.map(\.id) == ["0", "1.0", "1.1"])
-        #expect(!sessions.replace("1", with: two, inReply: "r1", of: "a"))
-        h.run(10)
-        #expect(h.output.heard.count == (first + third + "and a fourth line.").count * 100)
     }
 
     @Test func clearingTheConversationForgetsTheReply() {

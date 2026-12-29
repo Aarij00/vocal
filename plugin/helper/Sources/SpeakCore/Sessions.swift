@@ -118,6 +118,13 @@ public final class Sessions {
 
     public func readingReply(_ id: Player.Owner) -> String? { sessions[id]?.readingReply }
 
+    /// A reply that need not be the latest is about to be read. Nothing else the
+    /// session asked for may start over it.
+    public func willRead(_ replyID: String, in id: Player.Owner) {
+        sessions[id]?.readingReply = replyID
+        if asking?.id == id { asking = nil }
+    }
+
     public func setFocus(_ focused: Bool, at time: Double, for id: Player.Owner) {
         guard let session = sessions[id], time >= session.focusedAt else { return }
         sessions[id]?.focused = focused

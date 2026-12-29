@@ -62,6 +62,8 @@ public final class Player {
         /// Segments that have been heard, which can no longer be replaced.
         var started: Set<Int> = []
         var announced: Int?
+        /// The voice that made the latest audio.
+        var voice: String?
         /// Where to continue from. Only current while the reading is not loaded.
         var saved = Position(segment: 0, offset: 0)
 
@@ -280,6 +282,16 @@ public final class Player {
         }
         return next
     }
+
+    /// The segment the owner's reading is at.
+    public func segment(of owner: Owner) -> Segment? {
+        guard let reading = readings[owner], let index = position(of: owner)?.segment,
+              reading.segments.indices.contains(index)
+        else { return nil }
+        return reading.segments[index]
+    }
+
+    public func voiceName(of owner: Owner) -> String? { readings[owner]?.voice }
 
     /// Seconds of the loaded reading's audio that has been generated and not played.
     public var bufferedAhead: Double {
@@ -528,6 +540,7 @@ public final class Player {
             onSamples: { [weak self, weak reading] samples in
                 guard let self, self.generating?.request == id else { return }
                 reading?.audio[wanted]?.samples += samples
+                reading?.voice = self.voice.name
                 self.lastProgress = self.now()
                 self.pump()
             },

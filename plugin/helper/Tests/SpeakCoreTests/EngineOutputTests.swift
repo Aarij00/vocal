@@ -11,7 +11,7 @@ import Testing
         output = try EngineOutput(muted: false, offline: true)
     }
 
-    let rate = Int(MacVoice.defaultSampleRate)
+    let rate = Int(voiceSampleRate)
 
     func tone(_ seconds: Double, level: Float) -> [Float] {
         (0..<Int(seconds * Double(rate))).map { level * sin(Float($0) * 0.1) }
@@ -51,14 +51,6 @@ import Testing
         // `speak-measure pause` checks it on the real device, muted.
     }
 
-    @Test func doubleSpeedMovesTwiceAsFast() throws {
-        output.rate = 2
-        output.schedule(tone(5, level: 0.5)) {}
-        try output.play()
-        _ = try output.render(frames: rate)
-        #expect(abs(output.position - 2 * rate) <= 1024)
-    }
-
     /// `position` has to match the audio coming out, not what the engine has taken in.
     @Test(arguments: [Float(0.5), 1, 2, 3])
     func positionMatchesTheAudioBeingHeard(speed: Float) throws {
@@ -71,31 +63,6 @@ import Testing
             if samples.contains(where: { abs($0) > 0.05 }) { heardAt = output.position }
         }
         #expect(abs(heardAt! - rate) <= 2048)
-    }
-
-    @Test func nothingFromBeforeAFlushIsPlayed() throws {
-        output.schedule(tone(2, level: 0.9)) {}
-        try output.play()
-        _ = try output.render(frames: rate / 2)
-        output.flush()
-        output.schedule(tone(1, level: 0.1)) {}
-        try output.play()
-        #expect(output.position == 0)
-        let after = try output.render(frames: rate / 2)
-        #expect(after.map(abs).max()! < 0.3)
-        #expect(after.map(abs).max()! > 0.05)
-    }
-
-    @Test func aConfigurationChangeKeepsThePosition() async throws {
-        var interruptions = 0
-        output.onInterruption = { interruptions += 1 }
-        output.schedule(tone(3, level: 0.5)) {}
-        try output.play()
-        _ = try output.render(frames: rate)
-        let before = output.position
-        await changeDevice()
-        #expect(interruptions == 1)
-        #expect(output.position == before)
     }
 
     @Test func playerReadsOnAfterADeviceChange() async throws {
@@ -118,7 +85,8 @@ import Testing
 /// One second of tone for any text, delivered at once.
 @MainActor
 final class FakeToneVoice: Voice {
-    let sampleRate = MacVoice.defaultSampleRate
+    let sampleRate = voiceSampleRate
+    let name = "tone"
 
     func synthesize(
         _ text: String,

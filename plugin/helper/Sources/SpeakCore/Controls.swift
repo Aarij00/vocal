@@ -181,6 +181,13 @@ public final class Controls {
         }
     }
 
+    /// Reads `segments` for `owner` now, in place of whatever it was reading.
+    public func play(_ segments: [Segment], for owner: Player.Owner) {
+        guard !segments.isEmpty else { return nothingToRead() }
+        player.start(segments, for: owner)
+        if player.state(of: owner) == .reading { onOutcome?(.reading) }
+    }
+
     /// Says that the read key found nothing, when that is only known later.
     public func nothingToRead() {
         alert()

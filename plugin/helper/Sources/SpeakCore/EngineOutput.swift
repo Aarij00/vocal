@@ -27,7 +27,7 @@ public final class EngineOutput: AudioOutput {
     /// - Parameters:
     ///   - muted: set the mixer volume to zero.
     ///   - offline: render on request through `render(frames:)` with no audio device.
-    public init(sampleRate: Double = MacVoice.defaultSampleRate, muted: Bool, offline: Bool = false) throws {
+    public init(sampleRate: Double = voiceSampleRate, muted: Bool, offline: Bool = false) throws {
         self.muted = muted
         self.offline = offline
         format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
@@ -63,7 +63,7 @@ public final class EngineOutput: AudioOutput {
     }
 
     /// The time-stretch unit takes this many samples more than have been heard.
-    /// Measured on macOS 27 at 22 050 Hz and checked by a test.
+    /// Measured on macOS 27 at 22 050 and 24 000 Hz, and checked by a test.
     private var held: Int { 1024 + Int(768 * timePitch.rate) }
 
     private func readClock() {

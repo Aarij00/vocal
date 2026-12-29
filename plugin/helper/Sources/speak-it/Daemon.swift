@@ -1,5 +1,15 @@
 import Foundation
 
+/// Where this program is, with any links followed.
+func executablePath() -> String {
+    var size = UInt32(0)
+    _NSGetExecutablePath(nil, &size)
+    var buffer = [CChar](repeating: 0, count: Int(size))
+    _NSGetExecutablePath(&buffer, &size)
+    let path = String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+    return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+}
+
 /// Starts the program in the background, unless a copy is already answering.
 /// Any number of these can run at once: the copies they start share one lock,
 /// and all but one exit.
@@ -11,12 +21,7 @@ func startInBackground(folder: String, options: [String]) -> Int32 {
         return 1
     }
     let path = RunFolder.socketPath(folder)
-    var size = UInt32(0)
-    _NSGetExecutablePath(nil, &size)
-    var buffer = [CChar](repeating: 0, count: Int(size))
-    _NSGetExecutablePath(&buffer, &size)
-    let program = String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-    let arguments = [program, "--serve", "--dir", folder] + options
+    let arguments = [executablePath(), "--serve", "--dir", folder] + options
 
     var children: [pid_t] = []
     for attempt in 0..<100 {
