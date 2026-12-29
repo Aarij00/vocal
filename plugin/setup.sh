@@ -38,9 +38,15 @@ check() {
 }
 
 program() { # data folder
-  local data=$1 output why bin version
+  local data=$1 output why bin version file
   local build=(xcrun swift build --configuration release --product vocal
     --package-path "$root/helper" --scratch-path "$data/build")
+  # One setup at a time: they would share the build folder and the new files.
+  mkdir -p "$data" && exec 9>"$data/lock" || fail "Cannot write to $data"
+  if ! lockf -s -t 0 9; then
+    echo "Waiting for another setup to finish"
+    lockf 9
+  fi
   if ! output=$("${build[@]}" 2>&1); then
     # Without the colors, which the compiler uses even here. Its own complaint
     # names a place in a file, and says more than the build's "a step failed".
@@ -54,15 +60,25 @@ program() { # data folder
     fail "Vocal was built but does not run."
   # The program is moved into place, because writing over a program that ran
   # stops macOS from running it again. Beside it go the files the program needs
-  # to download the voice.
-  mkdir -p "$data/bin" "$data/voice" &&
-    cp "$root/kokoro/install.sh" "$root/kokoro/worker.py" "$root/kokoro/requirements.txt" "$data/voice/" &&
-    cp "$bin/vocal" "$data/bin/vocal.new" &&
+  # to download the voice, moved into place too: an install may be running them.
+  mkdir -p "$data/bin" "$data/voice" || fail "Vocal was built but could not be copied to $data."
+  for file in install.sh worker.py requirements.txt; do
+    cp "$root/kokoro/$file" "$data/voice/$file.new" && mv -f "$data/voice/$file.new" "$data/voice/$file" ||
+      fail "Vocal was built but could not be copied to $data."
+  done
+  cp "$bin/vocal" "$data/bin/vocal.new" &&
     mv -f "$data/bin/vocal.new" "$data/bin/vocal" &&
     printf '{"version":%s}' "$version" >"$data/installed.json" ||
     fail "Vocal was built but could not be copied to $data."
   # Large, and only needed again after an update.
   rm -rf "$data/build"
+  exec 9>&-
+}
+
+# Asks a program that is running, which may be an older one or one without the
+# voice, to stop. Open sessions start the new one. Nothing happens when none runs.
+stop_running() {
+  curl -q -s --max-time 5 --unix-socket "$HOME/.vocal/vocal.sock" -X POST http://vocal/shutdown >/dev/null 2>&1
 }
 
 all() { # data folder
@@ -72,7 +88,11 @@ all() { # data folder
   program "$1"
   echo "Setting up the voice. This downloads about 220 MB."
   # Not \`install\`, which stops as soon as its input closes.
-  if ! /bin/bash "$1/voice/install.sh" work </dev/null; then
+  local voice=0
+  /bin/bash "$1/voice/install.sh" work </dev/null || voice=$?
+  # Also without the voice: the program itself is new.
+  stop_running
+  if [ $voice != 0 ]; then
     echo "The program is installed and can use the Mac's own voice. Run this again to retry the better one."
     exit 1
   fi

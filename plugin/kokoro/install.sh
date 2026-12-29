@@ -64,6 +64,10 @@ fetch() { # url file sha256 name
 
 work() {
   cd "$dir" || fail "Cannot open $dir"
+  # Of the files as they are now, before any is read: replaced meanwhile, they
+  # are installed again.
+  local installing
+  installing=$(stamp)
   # One install at a time. The lock is let go when this process ends.
   exec 9>lock
   if ! lockf -s -t 0 9; then
@@ -115,7 +119,7 @@ work() {
   fi
 
   rm -rf cache data config tmp/*
-  stamp >installed.new && mv -f installed.new installed
+  echo "$installing" >installed.new && mv -f installed.new installed
 }
 
 case ${1:-} in
