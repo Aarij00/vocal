@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/6c7ee4b8-92d9-4b22-8ffd-1aa81daa8b61
-
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
@@ -18,9 +14,7 @@ https://github.com/user-attachments/assets/6c7ee4b8-92d9-4b22-8ffd-1aa81daa8b61
 
 <p align="center"><strong>Hear Claude Code's replies read aloud on your Mac. Code is explained, not spelled out.</strong></p>
 
-<p align="center">
-  <img src="assets/demo.gif" width="760" alt="Speak is pressed under a reply about a crash. Each sentence is highlighted as it is read. Then the stack trace and the code change are explained in words.">
-</p>
+https://github.com/user-attachments/assets/6c7ee4b8-92d9-4b22-8ffd-1aa81daa8b61
 
 Press **Option+R** and hear Claude Code's last reply, or turn on autospeak and hear every one. Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack traces are explained the way a colleague would tell you, so you can follow a reply with your eyes closed.
 
