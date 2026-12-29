@@ -130,19 +130,19 @@ export const register: Register = (on, options) => {
     return ended
   }).catch(($, e, next) => next(e))
 
+  // Claude reads what these commands answer. Hidden from it, the next reply says
+  // that it does not know the command.
   on('command.run', { command: 'vocal-setup' }, async ($, e) => {
     // A session with no reply yet has drawn nothing that would tell its mode.
     displayMode(e.presentation?.isFullscreen === false)
-    return { text: await setup($), isTextDisplayOnly: true as const }
-  }).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
+    return { text: await setup($) }
+  }).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}` }))
 
   on('command.run', { command: 'vocal-autospeak' }, async ($, e) => ({
     text: await autoSpeak($, e.args),
-    isTextDisplayOnly: true as const,
-  })).catch(($, e, next) => ({ text: `Autospeak was not changed: ${next.error.message}`, isTextDisplayOnly: true as const }))
+  })).catch(($, e, next) => ({ text: `Autospeak was not changed: ${next.error.message}` }))
 
   on('command.run', { command: 'vocal-check' }, async $ => ({
     text: await check($, report()),
-    isTextDisplayOnly: true as const,
-  })).catch(($, e, next) => ({ text: `The check failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
+  })).catch(($, e, next) => ({ text: `The check failed: ${next.error.message}` }))
 }
