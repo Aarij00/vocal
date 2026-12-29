@@ -8,6 +8,14 @@ Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack 
 
 You need a Mac with Apple silicon and macOS 14 or later, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
 
+Paste this into Claude Code:
+
+```
+Set up Vocal for me: https://github.com/Aarij00/vocal
+```
+
+### Or do it yourself
+
 In Claude Code:
 
 ```
@@ -22,6 +30,18 @@ Then, once:
 
 This builds a small background program, starts it and downloads a natural voice (about 220 MB). Together that takes about two minutes, and Speak works once it is done. You can keep working meanwhile: a line by the prompt shows the progress, and a message says when it is ready. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
 
+The Vocal row and the highlighting need fullscreen mode (`/tui fullscreen`). Classic mode has the shortcuts only.
+
+## Update
+
+Updates are not automatic. In a shell:
+
+```
+claude plugin update vocal@vocal
+```
+
+Then start a new session. If Vocal then says it needs setup, run `/vocal-setup`.
+
 ## Use
 
 | Keys | What they do |
@@ -35,7 +55,7 @@ The `<` and `>` shortcuts are the comma and period keys, with or without Shift. 
 
 Nothing is read until you ask for it.
 
-In fullscreen mode (`/tui fullscreen`), a yellow **Vocal** row sits under the last reply, and under an older one while you point at it. Press `⏵ Speak` to hear that reply; while it is read the row holds the player controls, each showing its name and shortcut when you point at it, and the sentence being read is highlighted. In the other display mode there is no row, so use the shortcuts.
+A yellow **Vocal** row sits under the last reply, and under an older one while you point at it. Press `⏵ Speak` to hear that reply; while it is read the row holds the player controls, each showing its name and shortcut when you point at it, and the sentence being read is highlighted.
 
 You can change the shortcuts and the starting speed with `/plugin`, in the settings of Vocal. `/vocal-check` shows what is working and what is missing.
 
@@ -82,3 +102,31 @@ The background program stops within 30 minutes, or at once with `pkill -x vocal`
 ## License
 
 [MIT](LICENSE)
+
+## For Claude
+
+Follow these steps when someone asks you to set up Vocal.
+
+1. Check that your shell runs on the user's own Mac. In a remote or cloud session, or on another system, stop and say that Vocal cannot be set up from there.
+2. Tell the user what will be installed: the plugin, a small background program built on this Mac, and a voice of about 220 MB, all of it in the plugin's own data folder. Get one yes before installing.
+3. Install the plugin:
+
+   ```
+   claude plugin install vocal --marketplace Aarij00/vocal
+   ```
+
+4. Check the Mac. This changes nothing:
+
+   ```
+   /bin/bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/vocal/plugin/setup.sh" check
+   ```
+
+5. If Apple's command line tools are missing, ask the user before you run `xcode-select --install`. It opens a macOS window. Wait until the user says it has finished, then check again. If anything else is missing, stop and tell the user.
+6. Set up. It takes about two minutes, so give it a 10 minute timeout or run it in the background:
+
+   ```
+   /bin/bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/vocal/plugin/setup.sh"
+   ```
+
+   If it prints a line that starts with `error:`, tell the user what it says. Running it again is safe.
+7. Tell the user to open a new session or type `/reload-plugins`, that Option+R reads the last reply, and that `/tui fullscreen` shows the Vocal row.
