@@ -58,7 +58,7 @@ function controls({ Box, Text, Button }: Parts, at: Drawn, onPlay: () => void, o
   const { heard, columns } = at
   const key = (command: string) => (at.keys[command] === 'none' ? '' : (at.keys[command] ?? ''))
   const label = (
-    <Text bold color="#1B1A12" backgroundColor="#FFD23F">
+    <Text bold color="#191810" backgroundColor="#FFD23F">
       {LABEL}
     </Text>
   )
