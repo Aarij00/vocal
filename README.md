@@ -6,7 +6,7 @@ Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack 
 
 ## Install
 
-You need a Mac with Apple silicon, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
+You need a Mac with Apple silicon and macOS 14 or later, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
 
 In Claude Code:
 
@@ -20,7 +20,7 @@ Then, once:
 /speak-setup
 ```
 
-This builds a small background program, which takes about a minute, and starts it. It also downloads a natural voice (about 220 MB) in the background. Until that is done, replies are read in your Mac's own voice.
+This builds a small background program, which takes about a minute, and starts it. It also downloads a natural voice (about 220 MB) in the background. Until that is done, replies are read in your Mac's own voice. If the download fails, run `/speak-setup` again.
 
 ## Use
 
@@ -45,7 +45,7 @@ When Claude finishes a reply, the plugin asks Claude Haiku, through your own Cla
 
 - **Usage:** each reply costs one small Haiku request, which counts toward your Claude plan or API bill.
 - **Privacy:** replies go only to Claude, the same way the rest of your session does. They are never written to disk or logs. No usage data is collected.
-- **Memory:** the program stops by itself 30 minutes after the last Claude Code session closes.
+- **Size:** about 350 MB on disk, and about 300 MB of memory while in use. After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claude Code session closes the program stops.
 
 ## Limits
 
