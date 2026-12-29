@@ -24,6 +24,8 @@ export type Mark = {
   from: number
   to: number
   tint: Color
+  /** The bar beside a block that cannot be marked from within. */
+  side: Color
   /** Whether the terminal draws links, which changes how one reads. */
   links: boolean
 }
@@ -40,7 +42,11 @@ const ROWS = 200
 const replies = new Map<string, Tracked>()
 /** The rows of the reply being read, and what each was last given. */
 let marked = new Map<string, string>()
-let tint: Color = 'selectionBg'
+/** For a theme whose lightness cannot be known, the theme's own colors. */
+const PLAIN = { tint: 'selectionBg', side: 'suggestion' }
+const DARK = { tint: '#5A4C14', side: '#FFD23F' }
+const LIGHT = { tint: '#FFE98A', side: '#B58900' }
+let colors: { tint: Color; side: Color } = PLAIN
 let links = false
 /** What the program last said. */
 let heard: Reading = { state: 'idle' }
@@ -117,13 +123,24 @@ export function forgetReplies() {
   marked = new Map()
 }
 
-/** The theme's selection color, or in the ANSI themes a quieter one of the terminal's. */
-async function themeTint($: $): Promise<Color> {
+/**
+ * The brand's colors for a light or a dark theme. In the ANSI themes a quiet one
+ * of the terminal's. `auto` follows the terminal's background, which is known
+ * only where the terminal says it in COLORFGBG.
+ */
+async function themeColors($: $): Promise<typeof colors> {
   try {
-    const theme = (await $.config.list()).find(row => row.key === 'theme')?.value
-    return String(theme).includes('ansi') ? 'userMessageBackground' : 'selectionBg'
+    const theme = String((await $.config.list()).find(row => row.key === 'theme')?.value)
+    if (theme.includes('ansi')) return { tint: 'userMessageBackground', side: 'suggestion' }
+    if (/^dark(-|$)/.test(theme)) return DARK
+    if (/^light(-|$)/.test(theme)) return LIGHT
+    if (theme !== 'auto') return PLAIN
+    // "foreground;background", as ANSI color numbers: 7 and 9 to 15 are light.
+    const background = Number.parseInt((await $.env.get('COLORFGBG'))?.split(';').at(-1) ?? '', 10)
+    if (Number.isNaN(background)) return PLAIN
+    return background <= 6 || background === 8 ? DARK : LIGHT
   } catch {
-    return 'selectionBg'
+    return PLAIN
   }
 }
 
@@ -150,7 +167,7 @@ export async function follow($: $, reading: Reading) {
     const reply = reading.state === 'idle' ? undefined : replies.get(reading.replyId ?? '')
     const span = reply?.segments.get(reading.segmentId ?? '')
     if (isNew) {
-      tint = await themeTint($)
+      colors = await themeColors($)
       links = await drawsLinks($)
     }
 
@@ -159,7 +176,7 @@ export async function follow($: $, reading: Reading) {
       for (const row of reply.rows) {
         const from = span ? Math.max(0, span.start - row.at) : 0
         const to = span ? Math.min(row.text.length, span.end - row.at) : 0
-        const mark = to > from ? { text: row.text, from, to, tint, links } : null
+        const mark = to > from ? { text: row.text, from, to, ...colors, links } : null
         next.push({ id: row.id, value: { isPaused: reading.state === 'paused', mark } })
       }
     }
@@ -246,12 +263,12 @@ function line(elements: Elements, item: Line, value: Mark) {
 }
 
 /** A bar beside a block, in the gutter, so that nothing moves. */
-function barred(elements: Elements, child: RenderElement) {
+function barred(elements: Elements, child: RenderElement, color: Color) {
   const { Box } = elements
   return (
     <Box flexDirection="column">
       {child}
-      {bar(elements, -1, 'suggestion')}
+      {bar(elements, -1, color)}
     </Box>
   )
 }
@@ -266,7 +283,7 @@ function part(elements: Elements, piece: Part, value: Mark) {
     )
   }
   const own = <Markdown text={piece.text} />
-  return <Box flexDirection="column" marginTop={piece.gap}>{piece.isHeard ? barred(elements, own) : own}</Box>
+  return <Box flexDirection="column" marginTop={piece.gap}>{piece.isHeard ? barred(elements, own, value.side) : own}</Box>
 }
 
 /**

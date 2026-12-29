@@ -107,9 +107,39 @@ test('the highlight moves to the next sentence when the segment changes', async 
   await t.says('reading', 's1')
   const next = seen(await t.draw())
   expect(next.tinted).toBe('Second sentence follows.')
-  expect(next.tints).toEqual(['selectionBg'])
+  expect(next.tints).toEqual(['#5A4C14'])
   // The paragraph not being read is left to Claude Code.
   expect(next.markdown).toEqual(['Another paragraph.'])
+})
+
+const THEMES = [
+  ['dark-daltonized', '', '#5A4C14', '#FFD23F'],
+  ['light', '', '#FFE98A', '#B58900'],
+  ['light-ansi', '', 'userMessageBackground', 'suggestion'],
+  ['auto', '15;0', '#5A4C14', '#FFD23F'],
+  ['auto', '0;15', '#FFE98A', '#B58900'],
+  // What cannot be known keeps the theme's own colors.
+  ['auto', '', 'selectionBg', 'suggestion'],
+  ['custom:mine', '', 'selectionBg', 'suggestion'],
+] as const
+
+test('the highlight takes the brand color that shows in the theme', async ($, on) => {
+  let background = ''
+  on('env.get', { name: 'COLORFGBG' }, () => ({ value: background || undefined }))
+  const reply = 'Read this.\n\n```\nx\n```'
+  const options = { theme: '' }
+  const t = await reading($, on, reply, options)
+  for (const [theme, colorfgbg, tint, side] of THEMES) {
+    options.theme = theme
+    background = colorfgbg
+    await t.says('idle')
+    await t.says('reading', 's0')
+    expect(seen(await t.draw()).tints).toEqual([tint])
+    await t.says('reading', 's1')
+    const colors: unknown[] = []
+    every(await t.draw(), node => node.type === 'Text' && node.props?.color && colors.push(node.props.color))
+    expect(colors).toContain(side)
+  }
 })
 
 test('the same sentence twice is marked at the place being read', async ($, on) => {
