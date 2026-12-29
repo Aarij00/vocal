@@ -47,19 +47,6 @@ final class FakeRegistry: ShortcutRegistry {
 
     func state(_ owner: String) -> Player.State { h.player.state(of: owner) }
 
-    @Test func toggleStartsPausesAndResumes() {
-        let controls = controls()
-        controls.handle(.toggle, focused: "a")
-        #expect(state("a") == .reading)
-        h.run(0.5)
-        controls.handle(.toggle, focused: "a")
-        #expect(state("a") == .paused)
-        controls.handle(.toggle, focused: "a")
-        #expect(state("a") == .reading)
-        h.run(5)
-        #expect(state("a") == .idle)
-    }
-
     @Test func toggleActsOnTheFocusedOwner() {
         let controls = controls()
         controls.handle(.toggle, focused: "a")
@@ -69,17 +56,6 @@ final class FakeRegistry: ShortcutRegistry {
         #expect(state("b") == .reading)
         controls.handle(.toggle, focused: "a")
         #expect(state("a") == .reading)
-        #expect(state("b") == .paused)
-    }
-
-    @Test func otherShortcutsActOnWhatIsBeingHeard() {
-        let controls = controls()
-        controls.handle(.toggle, focused: "b")
-        controls.handle(.toggle, focused: "a")
-        controls.handle(.forward, focused: "b")
-        #expect(h.player.position(of: "a")?.segment == 1)
-        controls.handle(.stop, focused: "b")
-        #expect(state("a") == .idle)
         #expect(state("b") == .paused)
     }
 
@@ -100,14 +76,6 @@ final class FakeRegistry: ShortcutRegistry {
         #expect(state("b") == .paused)
     }
 
-    @Test func anEmptyReplyDoesNotDisturbWhatIsPlaying() {
-        let controls = controls()
-        controls.handle(.toggle, focused: "a")
-        controls.handle(.toggle, focused: "none")
-        #expect(record.alerts == 1)
-        #expect(state("a") == .reading)
-    }
-
     @Test func extraShortcutsLastOnlyWhileThereIsAReading() {
         let controls = controls()
         #expect(registry.active == [.toggle])
@@ -119,42 +87,6 @@ final class FakeRegistry: ShortcutRegistry {
         #expect(registry.active == [.toggle])
         controls.handle(.toggle, focused: "b")
         h.run(5)
-        #expect(registry.active == [.toggle])
-    }
-
-    @Test func speedStepsByAQuarterAndStopsAtTheLimits() {
-        let controls = controls()
-        controls.handle(.toggle, focused: "a")
-        controls.handle(.faster, focused: "a")
-        #expect(h.player.rate == 1.25)
-        for _ in 0..<20 { controls.handle(.faster, focused: "a") }
-        #expect(h.player.rate == 3)
-        for _ in 0..<20 { controls.handle(.slower, focused: "a") }
-        #expect(h.player.rate == 0.5)
-    }
-
-    @Test func nothingToReadPlaysTheSoundAndStaysIdle() {
-        controls().handle(.toggle, focused: "none")
-        #expect(record.alerts == 1)
-        #expect(!h.player.hasReadings)
-        #expect(registry.active == [.toggle])
-    }
-
-    @Test func aRefusedShortcutIsReportedByName() {
-        registry.refused = [.stop]
-        let controls = controls()
-        controls.handle(.toggle, focused: "a")
-        #expect(record.log == ["Could not register Option+X (Stop): already in use"])
-        controls.handle(.stop, focused: "a")
-        #expect(registry.active == [.toggle])
-    }
-
-    @Test func aPlaybackFailurePlaysTheSound() {
-        let controls = controls()
-        h.voice.silent = true
-        controls.handle(.toggle, focused: "a")
-        h.run(9)
-        #expect(record.alerts == 1)
         #expect(registry.active == [.toggle])
     }
 

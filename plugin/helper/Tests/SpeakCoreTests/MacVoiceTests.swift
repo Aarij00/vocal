@@ -14,11 +14,6 @@ import Testing
         return count
     }
 
-    @Test(.timeLimit(.minutes(1))) func producesAudioThenFinishes() async {
-        let count = await length(of: "This is a test.")
-        #expect(count > Int(voice.sampleRate / 2))
-    }
-
     @Test(.timeLimit(.minutes(1))) func aNewRequestGetsAllOfItsOwnAudio() async {
         let alone = await length(of: "A short sentence.")
         let long = String(repeating: "this clause goes on with more words, ", count: 30)

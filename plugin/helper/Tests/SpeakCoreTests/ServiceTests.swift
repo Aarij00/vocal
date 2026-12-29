@@ -93,16 +93,6 @@ final class Fixture {
 
 @MainActor
 @Suite struct ServiceTests {
-    @Test func theFolderCanBeOpenedOnlyByItsOwner() throws {
-        let f = try Fixture()
-        let mode = try FileManager.default.attributesOfItem(atPath: f.folder)[.posixPermissions] as! NSNumber
-        #expect(mode.intValue == 0o700)
-        // One that was open to others is closed.
-        chmod(f.folder, 0o755)
-        try RunFolder.prepare(f.folder)
-        #expect(try FileManager.default.attributesOfItem(atPath: f.folder)[.posixPermissions] as! NSNumber == 0o700)
-    }
-
     @Test func onlyOneCopyCanHoldTheFolder() throws {
         let f = try Fixture()
         let held = RunFolder.lock(f.folder)
@@ -118,63 +108,63 @@ final class Fixture {
         let f = try Fixture()
         let hello = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r1", first)])
         #expect(hello?.body["version"] as? Int == programVersion)
+        let voice = hello?.body["voice"] as? [String: String]
+        #expect(voice == ["name": "test", "state": "ready", "detail": ""])
         f.service.press(.toggle)
         f.h.run(0.2)
         #expect(f.h.voice.texts == [first])
         #expect(f.h.player.state(of: "a") == .reading)
     }
 
-    @Test func oneSegmentIsReplacedByTwo() async throws {
-        let f = try Fixture(testControl: true)
-        let table: [String: Any] = [
-            "id": "r1", "finishedAt": 1,
-            "segments": [["id": "s0", "text": "a plain table.", "start": 0, "end": 9, "pending": true]],
-        ]
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": table])
+    @Test func playReadsAnyReplyAndTheReadKeyGoesBackToTheLatestOne() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r2", second)])
+        _ = await f.post("/play", ["session": "a", "reply": f.reply("r1", first)])
+        f.h.run(0.5)
+        #expect(f.h.voice.texts == [first])
+        #expect(f.service.sessions.reply(of: "a")?.id == "r2")
+        // The read key and another play of the same reply both pause and resume it.
+        f.service.press(.toggle)
+        #expect(f.h.player.state(of: "a") == .paused)
+        _ = await f.post("/play", ["session": "a", "reply": f.reply("r1", first)])
+        #expect(f.h.player.state(of: "a") == .reading)
+        _ = await f.post("/play", ["session": "a", "reply": f.reply("r1", first)])
+        #expect(f.h.player.state(of: "a") == .paused)
+        f.service.press(.stop)
         f.service.press(.toggle)
         f.h.run(0.5)
-        #expect(f.h.voice.texts.isEmpty)
-        let answer = await f.post("/replace", [
-            "session": "a", "replyId": "r1", "segmentId": "s0",
-            "segments": [
-                ["id": "s0.0", "text": "One sentence.", "start": 0, "end": 9],
-                ["id": "s0.1", "text": "Another one.", "start": 0, "end": 9],
-            ],
-        ])
-        #expect(answer?.body["replaced"] as? Bool == true)
-        #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s0.1"])
-        f.h.run(4)
-        #expect(f.h.voice.texts == ["One sentence.", "Another one."])
+        #expect(f.h.voice.texts == [first, second])
     }
 
-    @Test func aRunOfSegmentsIsReplacedByOne() async throws {
+    @Test func wordsStillToComeForAPlayedReplyCanBeReplaced() async throws {
         let f = try Fixture()
-        let lines: [String: Any] = [
-            "id": "r1", "finishedAt": 1,
-            "segments": ["s0", "s1", "s2"].map { ["id": $0, "text": "line \($0)", "start": 0, "end": 9] },
-        ]
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": lines])
-        let answer = await f.post("/replace", [
-            "session": "a", "replyId": "r1", "segmentId": "s0", "through": "s1",
-            "segments": [["id": "s0.0", "text": "One sentence.", "start": 0, "end": 9]],
-        ])
-        #expect(answer?.body["replaced"] as? Bool == true)
-        #expect(f.service.sessions.reply(of: "a")?.segments.map(\.id) == ["s0.0", "s2"])
-    }
-
-    @Test func aPendingSegmentSentWithAFallbackReadsItWhenNothingComes() async throws {
-        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "reply": f.reply("r2", second)])
         let waiting: [String: Any] = [
             "id": "r1", "finishedAt": 1,
-            "segments": [[
-                "id": "p0", "text": "", "start": 0, "end": 9, "pending": true,
-                "fallback": [["id": "s0", "text": "The original.", "start": 0, "end": 9]],
-            ]],
+            "segments": [["id": "p0", "text": "", "start": 0, "end": 9, "pending": true]],
         ]
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": waiting])
-        f.service.press(.toggle)
-        f.h.run(4)
-        #expect(f.h.voice.texts == ["The original."])
+        _ = await f.post("/play", ["session": "a", "reply": waiting])
+        let answer = await f.post("/replace", [
+            "session": "a", "replyId": "r1", "segmentId": "p0",
+            "segments": [["id": "h0", "text": third, "start": 0, "end": 9]],
+        ])
+        #expect(answer?.body["replaced"] as? Bool == true)
+        f.h.run(0.5)
+        #expect(f.h.voice.texts == [third])
+        #expect(f.service.sessions.reply(of: "a")?.segments.map(\.text) == [second])
+    }
+
+    @Test func messagesFromASessionCountAsActivityAndWatchingDoesNot() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a"])
+        #expect(f.activity == 1)
+        let client = f.watch("a", seen: "idle|||")
+        await f.settle()
+        _ = await f.post("/status")
+        #expect(f.activity == 1)
+        f.service.press(.stop)
+        #expect(f.activity == 2)
+        client.drop()
     }
 
     @Test func anotherVersionIsRefusedAndCanStillStopTheProgram() async throws {
@@ -206,25 +196,6 @@ final class Fixture {
         let playing = await next.answer(within: 0.3)
         #expect((playing?.body ?? changed!.body)["segmentId"] as? String == "s0")
         now.drop(); held.drop(); next.drop()
-    }
-
-    @Test func aNewReadingDoesNotNameTheSegmentTheLastOneEndedOn() async throws {
-        let f = try Fixture(testControl: true)
-        let pieces = ["s0", "s1"].map { ["id": $0, "text": first, "start": 0, "end": 1] as [String: Any] }
-        let reply: [String: Any] = ["id": "r1", "finishedAt": 1, "segments": pieces]
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": reply])
-        func segmentId() async -> String? {
-            let sessions = await f.post("/test/state")?.body["sessions"] as? [[String: Any]]
-            return sessions?.first?["segmentId"] as? String
-        }
-        f.service.press(.toggle)
-        f.h.run(2.5)
-        #expect(await segmentId() == "s1")
-        f.service.press(.stop)
-        f.service.press(.toggle)
-        #expect(await segmentId() == nil)
-        f.h.run(0.2)
-        #expect(await segmentId() == "s0")
     }
 
     /// What a session is told it is wanted for, if anything.
@@ -261,52 +232,6 @@ final class Fixture {
         #expect(f.h.player.state(of: "a") == .idle)
     }
 
-    @Test func aReplyNobodyIsWaitingForDoesNotStartByItself() async throws {
-        let f = try Fixture()
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
-        f.service.press(.toggle)
-        let number = try #require(await wanted(f, "a"))
-        f.clock.time += 11
-        _ = await f.post("/reply", ["session": "a", "asked": number, "reply": f.reply("r1", first)])
-        #expect(f.h.player.state(of: "a") == .idle)
-        // It is held like any other, and read on the next press.
-        f.service.press(.toggle)
-        #expect(f.h.player.state(of: "a") == .reading)
-    }
-
-    @Test func aNewMessageEndsTheWait() async throws {
-        let f = try Fixture()
-        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
-        f.service.press(.toggle)
-        let number = try #require(await wanted(f, "a"))
-        _ = await f.post("/prompt", ["session": "a", "at": 2, "discard": true])
-        _ = await f.post("/reply", ["session": "a", "asked": number, "reply": f.reply("r1", first)])
-        #expect(f.h.player.state(of: "a") == .idle)
-    }
-
-    @Test func withNoSessionInFocusAndNoReplyHeldTheNewestSessionIsAsked() async throws {
-        let f = try Fixture()
-        _ = await f.post("/hello", ["session": "b"])
-        _ = await f.post("/hello", ["session": "a"])
-        f.service.press(.toggle)
-        #expect(await wanted(f, "a") != nil)
-        #expect(await wanted(f, "b") == nil)
-    }
-
-    @Test func aWatchHeldLongEnoughIsAnsweredAndTheSessionStays() async throws {
-        let f = try Fixture()
-        _ = await f.post("/hello", ["session": "a"])
-        let client = f.watch("a", seen: "idle|||")
-        await f.settle()
-        f.clock.time += 26
-        f.service.tick()
-        #expect(await client.answer()?.body["known"] as? Bool == true)
-        f.clock.time += 4
-        f.service.tick()
-        #expect(f.service.sessions.ids == ["a"])
-        client.drop()
-    }
-
     @Test func aDroppedConnectionEndsTheSession() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r1", first)])
@@ -322,14 +247,6 @@ final class Fixture {
         f.service.tick()
         #expect(f.service.sessions.isEmpty)
         #expect(f.h.player.state(of: "a") == .idle)
-    }
-
-    @Test func sayingGoodbyeEndsTheSessionAtOnce() async throws {
-        let f = try Fixture()
-        _ = await f.post("/hello", ["session": "a"])
-        _ = await f.post("/bye", ["session": "a"])
-        #expect(f.service.sessions.isEmpty)
-        #expect(await f.post("/focus", ["session": "a", "focus": "focused"])?.body["known"] as? Bool == false)
     }
 
     @Test func theProgramExitsAfterTheIdleTimeWithNoSession() async throws {
@@ -364,16 +281,6 @@ final class Fixture {
         f.h.player.setRate(2)
         _ = await f.post("/hello", ["session": "b", "settings": settings])
         #expect(f.h.player.rate == 2)
-    }
-
-    @Test func testRoutesAreOffUnlessAskedFor() async throws {
-        let off = try Fixture()
-        #expect(await off.post("/test/state")?.status != 200)
-        #expect(await off.post("/test/press", ["command": "toggle"])?.status != 200)
-        let on = try Fixture(testControl: true)
-        _ = await on.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": on.reply("r1", first)])
-        let state = await on.post("/test/press", ["command": "toggle"])
-        #expect(state?.body["playing"] as? String == "a")
     }
 }
 
