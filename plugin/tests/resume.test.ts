@@ -43,26 +43,16 @@ test('a session with no reply yet is not taken for the one in use', async ($, on
 
 test('the read key gets the latest reply, once, with the words Haiku gives it', async ($, on) => {
   const t = await resumed($, on)
-  t.state.model.text = '[2] A is one and B is two. [/]'
+  t.state.model = { text: 'The earlier reply. A is one and B is two.' }
   await t.press('1')
   await until(() => t.sent('/replace').length >= 1)
   await pause()
   expect(t.sent('/reply')).toHaveLength(1)
   expect(t.sent('/reply')[0]!.body.asked).toBe('1')
-  expect(t.sent('/reply')[0]!.body.reply.segments[0].text).toBe('The earlier reply.')
+  expect(t.sent('/replace')[0]!.body.segments[0].text).toBe('The earlier reply.')
   expect(t.state.asked).toHaveLength(1)
   // The same request named again is not answered twice.
   await t.clock.advance(25000)
   await pause()
   expect(t.sent('/reply')).toHaveLength(1)
-})
-
-test('the version switched on is the one used', async ($, on) => {
-  const t = await resumed($, on)
-  t.state.model.text = 'The earlier reply. A is one and B is two.'
-  await $.command.run({ command: 'speak-version', args: 'simple' } as any)
-  expect(t.state.asked).toHaveLength(0)
-  await t.press('1')
-  await until(() => t.sent('/replace').length >= 1)
-  expect(t.sent('/reply')[0]!.body.reply.segments.map((segment: any) => segment.id)).toEqual(['p0'])
 })

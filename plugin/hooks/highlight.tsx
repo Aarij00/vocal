@@ -8,7 +8,7 @@
 // Only the message being read holds a mark, so only it is drawn again, and only
 // when the segment changes.
 
-import type { Color, Elements as BySurface, EngineInterface, On, RenderElement, SessionMessage } from 'claude-code'
+import type { Color, Elements as BySurface, EngineInterface, RenderElement, SessionMessage } from 'claude-code'
 
 import type { Reading } from './helper'
 import { blockParts, type Line, type Part, type Run } from './markdown'
@@ -28,16 +28,17 @@ export type Mark = {
   links: boolean
 }
 
+/** What a row of the reply being read is drawn from. */
+export type Heard = { isPaused: boolean; mark: Mark | null }
+
 /** A block of a reply's text in the transcript, and where it starts in the reply. */
-type Row = { id: string; text: string; at: number }
+export type Row = { id: string; text: string; at: number }
 type Tracked = { rows: Row[]; segments: Map<string, { start: number; end: number }> }
 
-/** Enough for the replies that could still be being read. */
-const REPLIES = 20
 /** How far back a reply's rows are looked for: any turn's last words are there. */
 const ROWS = 200
 const replies = new Map<string, Tracked>()
-/** The rows that hold a mark now, and what each holds. */
+/** The rows of the reply being read, and what each was last given. */
 let marked = new Map<string, string>()
 let tint: Color = 'selectionBg'
 let links = false
@@ -77,21 +78,33 @@ function rowsOf(rows: readonly { id: string; text: string }[], answer: string): 
   return found
 }
 
-/** Remembers where a reply is on screen and where its segments are in it. */
-export async function track($: $, replyId: string, answer: string, segments: readonly Segment[]) {
-  // Without its rows a reply is still read, only not highlighted.
-  const rows = await assistantRows($).catch(() => [])
-  replies.set(replyId, {
-    rows: rowsOf(rows, answer),
-    segments: new Map(segments.map(({ id, start, end }) => [id, { start, end }])),
-  })
-  for (const id of replies.keys()) {
-    if (replies.size <= REPLIES) break
-    replies.delete(id)
-  }
+/** Told by each drawing which display mode the session is in. */
+export function displayMode(classic: boolean) {
+  isClassic = classic
 }
 
-/** Notes where segments that took another's place are: a rewrite's sentences. */
+/** The transcript rows a reply is made of, or none when they cannot be had. */
+export async function rowsFor($: $, answer: string): Promise<Row[]> {
+  // Without its rows a reply is still read, only not highlighted.
+  return rowsOf(await assistantRows($).catch(() => []), answer)
+}
+
+/** Remembers where a reply is on screen and where its segments are in it. */
+export function track(replyId: string, rows: Row[], segments: readonly Segment[]) {
+  replies.set(replyId, { rows, segments: new Map(segments.map(({ id, start, end }) => [id, { start, end }])) })
+}
+
+/** Whether a row is part of a reply. */
+export function isOnRow(replyId: string, row: string): boolean {
+  return replies.get(replyId)?.rows.some(one => one.id === row) ?? false
+}
+
+/** The newest reply that is this row and nothing else. */
+export function replyOfRow(row: string): string | undefined {
+  return [...replies].reverse().find(([, { rows }]) => rows.length === 1 && rows[0]!.id === row)?.[0]
+}
+
+/** Notes where segments that took another's place are: Haiku's sentences. */
 export function moved(replyId: string, segments: readonly Segment[]) {
   const reply = replies.get(replyId)
   if (!reply) return
@@ -141,22 +154,23 @@ export async function follow($: $, reading: Reading) {
       links = await drawsLinks($)
     }
 
-    const next: { id: string; value: Mark }[] = []
-    if (reply && span && !isClassic) {
+    const next: { id: string; value: Heard }[] = []
+    if (reply && !isClassic) {
       for (const row of reply.rows) {
-        const from = Math.max(0, span.start - row.at)
-        const to = Math.min(row.text.length, span.end - row.at)
-        if (to > from) next.push({ id: row.id, value: { text: row.text, from, to, tint, links } })
+        const from = span ? Math.max(0, span.start - row.at) : 0
+        const to = span ? Math.min(row.text.length, span.end - row.at) : 0
+        const mark = to > from ? { text: row.text, from, to, tint, links } : null
+        next.push({ id: row.id, value: { isPaused: reading.state === 'paused', mark } })
       }
     }
-    // A write draws the message again, so only a changed mark is written. The
+    // A write draws the message again, so only a change is written. The
     // program also answers with no change, to show that it is still there.
     const now = new Map(next.map(({ id, value }) => [id, JSON.stringify(value)]))
     for (const id of marked.keys()) {
-      if (!now.has(id)) await $.state.set({ plugin: 'speak', key: 'mark', id }, null)
+      if (!now.has(id)) await $.state.set({ plugin: 'speak-it', key: 'heard', id }, null)
     }
     for (const { id, value } of next) {
-      if (marked.get(id) !== now.get(id)) await $.state.set({ plugin: 'speak', key: 'mark', id }, value)
+      if (marked.get(id) !== now.get(id)) await $.state.set({ plugin: 'speak-it', key: 'heard', id }, value)
     }
     marked = now
   } catch {
@@ -276,17 +290,4 @@ export function drawMarked(elements: Elements, text: string, isFirstOfReply: boo
       </Box>
     </Box>
   )
-}
-
-/** Registers the drawing. */
-export function registerHighlight(on: On) {
-  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (e.surface !== 'terminal' || e.props.isSummary) return next(e)
-    // Read even where nothing is drawn, so that a change of display mode is heard of.
-    const { value } = await $.state.get({ plugin: 'speak', key: 'mark', id: e.requestId })
-    isClassic = e.viewport?.isFullscreen === false
-    // U11 adds its button around whichever of the two drawings this gives.
-    if (!value || isClassic) return next(e)
-    return drawMarked($.ui.resolve(e), e.props.text, e.props.isFirstOfReply, value) ?? next(e)
-  }).catch(($, e, next) => next(e))
 }
