@@ -1,9 +1,21 @@
-<p align="center">
-  <img src="assets/banner.png" width="800" alt="Vocal for Claude Code. Hear Claude's replies, read aloud on your Mac.">
-</p>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" height="72" alt="Vocal">
+  </picture>
+</h1>
 
 <p align="center">
-  <img src="assets/demo.gif" width="700" alt="Speak is pressed under a reply. Each sentence is highlighted as it is read, and then the code change is explained in words.">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFD23F" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Apple_silicon-only-555" alt="Apple silicon only">
+  <img src="https://img.shields.io/badge/Claude_Code-2.1.358%2B-D97757" alt="Claude Code 2.1.358 or later">
+</p>
+
+<p align="center"><strong>Hear Claude Code's replies read aloud on your Mac. Code is explained, not spelled out.</strong></p>
+
+<p align="center">
+  <img src="assets/demo.gif" width="760" alt="Speak is pressed under a reply about a crash. Each sentence is highlighted as it is read. Then the stack trace and the code change are explained in words.">
 </p>
 
 Press **Option+R** and hear Claude Code's last reply, or turn on autospeak and hear every one. Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack traces are explained the way a colleague would tell you, so you can follow a reply with your eyes closed.
@@ -66,7 +78,7 @@ You can change the shortcuts and the starting speed with `/plugin`, in the setti
 ## What you hear
 
 <p align="center">
-  <img src="assets/code-and-speech.png" width="700" alt="On screen: a code change from 20 to 10 times 60 times 1000. Vocal says: The change is one line: the refresh interval goes from 20 minutes down to 10 minutes.">
+  <img src="assets/code-and-speech.png" width="700" alt="On screen: a stack trace. Vocal says: The error was a type error: it could not read the country property of something undefined. It happened in the shipping cost calculation, which was called from creating an order.">
 </p>
 
 ## How it works
