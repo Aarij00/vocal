@@ -1,0 +1,71 @@
+# Speak It
+
+Press **Option+R** and hear Claude Code's last reply, read aloud on your Mac.
+
+Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack traces are explained the way a colleague would tell you, so you can follow a reply with your eyes closed.
+
+## Install
+
+You need a Mac with Apple silicon, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
+
+In Claude Code:
+
+```
+/plugin install speak-it --marketplace Aarij00/speak-it
+```
+
+Then, once:
+
+```
+/speak-setup
+```
+
+This builds a small background program, which takes about a minute, and starts it. It also downloads a natural voice (about 220 MB) in the background. Until that is done, replies are read in your Mac's own voice.
+
+## Use
+
+| Keys | What they do |
+|---|---|
+| Option+R | Read the last reply, pause, resume |
+| Option+X | Stop |
+| Option+[ and Option+] | Back and forward one sentence |
+| Option+- and Option+= | Slower and faster |
+
+The shortcuts work in any app. With several Claude Code tabs open, Option+R reads the one you are in, and each tab remembers where it was paused.
+
+Nothing is read until you ask for it.
+
+In fullscreen mode (`/tui fullscreen`), the sentence being read is highlighted, and pointing at any reply, old or new, shows a play button.
+
+You can change the shortcuts and the starting speed with `/plugin`, in the settings of Speak It. `/speak-check` shows what is working and what is missing.
+
+## How it works
+
+When Claude finishes a reply, the plugin asks Claude Haiku, through your own Claude Code session, to put it into words that make sense when heard. The background program turns those words into speech with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), which runs on your Mac. If Haiku fails or takes too long, the original reply is read instead.
+
+- **Usage:** each reply costs one small Haiku request, which counts toward your Claude plan or API bill.
+- **Privacy:** replies go only to Claude, the same way the rest of your session does. They are never written to disk or logs. No usage data is collected.
+- **Memory:** the program stops by itself 30 minutes after the last Claude Code session closes.
+
+## Limits
+
+- English only.
+- Only Claude Code in a terminal on this Mac. The desktop app, VS Code panel and remote sessions are not supported.
+- In tmux, turn on `focus-events` so that the right tab is read.
+
+## Uninstall
+
+```
+/plugin uninstall speak-it
+rm -rf ~/.claude/plugins/data/speak-it-* ~/.speak-it
+```
+
+The background program stops within 30 minutes, or at once with `pkill -x speak-it`.
+
+## Credits
+
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT) make the voice. They are downloaded during setup and are not part of this repository, as is [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0), which kokoro-onnx uses for pronunciation.
+
+## License
+
+[MIT](LICENSE)
