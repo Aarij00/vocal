@@ -9,6 +9,8 @@
 #
 # Running it again reuses everything that is already there and valid.
 set -u
+# Only what macOS itself has, however the program that runs this was started.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 dir=$(cd "$(dirname "$0")" && pwd)
 
 UV_RELEASE=0.14.0
