@@ -20,7 +20,7 @@ Then, once:
 /vocal-setup
 ```
 
-This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). You can keep working while the voice downloads: a line by the prompt shows its progress, and a message says when it is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
+This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). The download takes about a minute and a half, and Speak works once the voice is ready. You can keep working meanwhile: a line by the prompt shows the progress, and a message says when it is ready. If the voice cannot be set up, it says why; run `/vocal-setup` again to retry.
 
 ## Use
 
@@ -28,10 +28,10 @@ This builds a small background program, which takes about a minute, starts it an
 |---|---|
 | Option+R | Read the last reply, pause, resume |
 | Option+X | Stop |
-| Option+[ and Option+] | Back and forward one sentence |
-| Option+- and Option+= | Slower and faster |
+| Option+< and Option+> | Back and forward one sentence |
+| Option+Down and Option+Up | Slower and faster |
 
-The shortcuts work in any app. With several Claude Code tabs open, Option+R reads the one you are in, and each tab remembers where it was paused.
+The `<` and `>` shortcuts are the comma and period keys, with or without Shift. The shortcuts work in any app. With several Claude Code tabs open, Option+R reads the one you are in, and each tab remembers where it was paused.
 
 Nothing is read until you ask for it.
 

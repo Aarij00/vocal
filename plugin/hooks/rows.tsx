@@ -1,6 +1,6 @@
 // How a reply is drawn in the transcript: the part being read marked, and the
-// Vocal row directly under it. The latest reply always has the row, and so does
-// one being read; any other while the pointer is on it.
+// Vocal row under it. The latest reply always has the row, and so does one being
+// read, with a blank row above it; any other while the pointer is on it.
 
 import type { Elements, EngineInterface, On } from 'claude-code'
 
@@ -156,17 +156,18 @@ export function registerRows(on: On) {
           .then(done => done || $.ui.toast('Vocal is not answering. Run /vocal-check to see why.'))
           .catch(() => {}),
     )
-    // Every place is the row directly under the reply. The latest one's takes
-    // room; an older one's is placed out of the flow, so that nothing moves.
-    const place = isLatest ? (
-      <Box paddingLeft={INDENT} height={1} overflow="hidden">
+    // A row that stays takes room, with a blank one above it. One shown only
+    // under the pointer is placed out of the flow, directly under its reply, so
+    // that nothing moves or is covered.
+    const place = isLatest || heard?.isEnd ? (
+      <Box marginTop={1} paddingLeft={INDENT} height={1} overflow="hidden">
         {under}
       </Box>
     ) : (
       // As wide as the reply, so that the pointer can cross the row to the button.
       <Box
         position="absolute" bottom={-1} left={0} right={0} height={1} overflow="hidden" paddingLeft={INDENT}
-        {...(heard?.isEnd ? {} : { display: 'none' as const, hover: { display: 'flex' as const } })}
+        display="none" hover={{ display: 'flex' }}
       >
         {under}
       </Box>

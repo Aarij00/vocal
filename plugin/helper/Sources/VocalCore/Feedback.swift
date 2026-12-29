@@ -1,6 +1,8 @@
 /// What a shortcut did.
 public enum Outcome: Equatable, Sendable {
     case reading, paused, stopped, back, forward, nothingToRead
+    /// Nothing is read yet: the voice is still being installed.
+    case settingUp
     /// The speed now in use, which at a limit is the same as before.
     case speed(Float, faster: Bool)
 
@@ -27,6 +29,7 @@ public enum LabelContent: Equatable, Sendable {
         case .back: self = .symbol("backward.fill")
         case .forward: self = .symbol("forward.fill")
         case .nothingToRead: self = .symbol("text.badge.xmark")
+        case .settingUp: self = .symbol("arrow.down.circle")
         case let .speed(rate, faster): self = .text(Self.speed(rate, faster: faster))
         }
     }

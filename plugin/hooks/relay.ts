@@ -163,7 +163,9 @@ export async function press($: $, row: string, text: string) {
     return
   }
   const send: Send = async reply => {
-    if (!(await play($, reply))) void $.ui.toast('Vocal is not answering. Run /vocal-check to see why.')
+    const answer = await play($, reply)
+    if (!answer) void $.ui.toast('Vocal is not answering. Run /vocal-check to see why.')
+    else if (answer.installing) void $.ui.toast("Vocal's voice is still downloading. Speak works as soon as it is ready.")
   }
   const heard = reading.state !== 'idle' && isOnRow(reading.replyId ?? '', row) ? replyById(reading.replyId!) : undefined
   if (heard) await send(heard)

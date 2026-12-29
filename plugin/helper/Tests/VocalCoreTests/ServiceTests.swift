@@ -51,6 +51,7 @@ final class Fixture {
     let folder = "/tmp/speak-test-\(UUID().uuidString.prefix(8))"
     var quits = 0
     var activity = 0
+    var voiceState = "ready"
     var service: Service!
     var server: Server!
 
@@ -60,7 +61,7 @@ final class Fixture {
         try RunFolder.prepare(folder)
         service = Service(
             player: h.player, shortcuts: registry,
-            voice: { VoiceStatus(name: "test", state: "ready") },
+            voice: { [unowned self] in VoiceStatus(name: "test", state: voiceState) },
             activity: { [unowned self] in activity += 1 }, alert: {}, testControl: testControl,
             idleLimit: 1800, now: { [unowned self] in clock.time },
             quit: { [unowned self] in quits += 1 }
@@ -122,6 +123,25 @@ final class Fixture {
         f.h.run(0.2)
         #expect(f.h.voice.texts == [first])
         #expect(f.h.player.state(of: "a") == .reading)
+    }
+
+    @Test func nothingIsReadWhileTheVoiceIsBeingInstalled() async throws {
+        let f = try Fixture(testControl: true)
+        f.voiceState = "installing"
+        var outcomes: [Outcome] = []
+        f.service.controls.onOutcome = { outcomes.append($0) }
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r1", first)])
+        f.service.press(.toggle)
+        let played = await f.post("/play", ["session": "a", "reply": f.reply("r1", first)])
+        #expect(played?.body["installing"] as? Bool == true)
+        f.h.run(0.2)
+        #expect(f.h.voice.texts.isEmpty)
+        #expect(outcomes == [.settingUp, .settingUp])
+        #expect(await f.post("/test/state")?.body["alerts"] as? Int == 0)
+        f.voiceState = "ready"
+        f.service.press(.toggle)
+        f.h.run(0.2)
+        #expect(f.h.voice.texts == [first])
     }
 
     @Test func playReadsAnyReplyAndTheReadKeyGoesBackToTheLatestOne() async throws {

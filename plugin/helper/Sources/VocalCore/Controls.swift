@@ -13,10 +13,10 @@ public enum Command: CaseIterable, Sendable {
         switch self {
         case .toggle: "option+r"
         case .stop: "option+x"
-        case .back: "option+["
-        case .forward: "option+]"
-        case .slower: "option+-"
-        case .faster: "option+="
+        case .back: "option+<"
+        case .forward: "option+>"
+        case .slower: "option+down"
+        case .faster: "option+up"
         }
     }
 
@@ -69,6 +69,7 @@ public final class Controls {
     private let alert: () -> Void
     private let ask: (Player.Owner) -> Bool
     private let log: (String) -> Void
+    private let isSettingUp: () -> Bool
     private var registered: Set<Command> = []
     private let unfocused: () -> Player.Owner?
     /// The shortcut of each command.
@@ -89,8 +90,10 @@ public final class Controls {
         alert: @escaping () -> Void,
         log: @escaping (String) -> Void,
         unfocused: @escaping () -> Player.Owner? = { nil },
-        ask: @escaping (Player.Owner) -> Bool = { _ in false }
+        ask: @escaping (Player.Owner) -> Bool = { _ in false },
+        isSettingUp: @escaping () -> Bool = { false }
     ) {
+        self.isSettingUp = isSettingUp
         self.ask = ask
         self.unfocused = unfocused
         self.player = player
@@ -131,7 +134,7 @@ public final class Controls {
                     problems.append("\"\(text)\" is not a usable shortcut for \(command.title), so \(combo) is used.")
                 }
             }
-            if let other = chosen.first(where: { $0.value == combo })?.key {
+            if let other = chosen.first(where: { !$0.value.presses.isDisjoint(with: combo.presses) })?.key {
                 problems.append("\(combo) is already used for \(other.title), so \(command.title) has no shortcut.")
                 continue
             }
@@ -165,6 +168,9 @@ public final class Controls {
 
     private func perform(_ command: Command, focused: Player.Owner?, isButton: Bool = false) -> Outcome? {
         if command == .toggle {
+            // Nothing starts in a stand-in voice while the good one is on its way:
+            // audio is made ahead, so it would stay after the good one arrived.
+            if isSettingUp() { return .settingUp }
             guard let owner = focused ?? unfocused() else {
                 alert()
                 return .nothingToRead
@@ -198,6 +204,10 @@ public final class Controls {
 
     /// Reads `segments` for `owner` now, in place of whatever it was reading.
     public func play(_ segments: [Segment], for owner: Player.Owner) {
+        if isSettingUp() {
+            onOutcome?(.settingUp)
+            return
+        }
         guard !segments.isEmpty else { return nothingToRead() }
         player.start(segments, for: owner)
         if player.state(of: owner) == .reading { onOutcome?(.reading) }

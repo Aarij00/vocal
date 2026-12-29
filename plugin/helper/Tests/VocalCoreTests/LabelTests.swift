@@ -44,7 +44,7 @@ import Testing
     }
 
     @Test func eachOutcomeShowsASymbolOrTheSpeed() {
-        let symbols: [Outcome] = [.reading, .paused, .stopped, .back, .forward, .nothingToRead]
+        let symbols: [Outcome] = [.reading, .paused, .stopped, .back, .forward, .nothingToRead, .settingUp]
         var names: Set<String> = []
         for outcome in symbols {
             guard case let .symbol(name) = LabelContent(outcome) else {

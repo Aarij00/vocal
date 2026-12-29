@@ -4,7 +4,7 @@ import VocalCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 6
+let programVersion = 7
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -140,7 +140,8 @@ final class Service {
                 guard sessions.ask($0) else { return false }
                 changed()
                 return true
-            }
+            },
+            isSettingUp: { [unowned self] in isSettingUp }
         )
         controls.onChange = { [weak self] in
             self?.onChange?()
@@ -151,6 +152,8 @@ final class Service {
             self?.changed()
         }
     }
+
+    private var isSettingUp: Bool { voice().state == "installing" }
 
     /// A shortcut was pressed.
     func press(_ command: Command) {
@@ -340,6 +343,9 @@ final class Service {
                 sessions.willRead(reply.id, in: id)
                 controls.play(reply.segments, for: id)
             }
+            // The session says why nothing is heard.
+            ok(["known": true, "installing": isSettingUp])
+            return
         case "/press":
             if let command = Command(name: message.command) { controls.press(command, in: id) }
         case "/forget":

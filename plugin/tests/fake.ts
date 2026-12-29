@@ -24,12 +24,14 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     hookEnvCalls: 0,
     reading: { state: 'idle' } as Record<string, string>,
     problems: [] as string[],
-    keys: { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' } as Record<string, string>,
+    keys: { toggle: 'Option+R', stop: 'Option+X', back: 'Option+<', forward: 'Option+>', slower: 'Option+Down', faster: 'Option+Up' } as Record<string, string>,
     /** The requests made to Haiku, and what it says to the next one. */
     asked: [] as { model: string; system: string; prompt: string; effort?: string; maxTokens?: number }[],
     model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     toasts: [] as string[],
     voice: { name: 'Samantha', state: 'installing', detail: '' },
+    /** Whether the program still waits for its voice, and so reads nothing. */
+    settingUp: false,
     /** What the program says to a replacement. */
     taken: true,
     /** The conversation's rows. */
@@ -112,6 +114,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       return answer(200, { known: true, seen: key(), keys, ...state.reading })
     }
     if (route === '/replace') return answer(200, { known: true, replaced: state.taken })
+    if (route === '/play') return answer(200, { known: true, installing: state.settingUp })
     return answer(200, { known: true })
   })
 

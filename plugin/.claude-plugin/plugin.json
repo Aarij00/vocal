@@ -17,37 +17,37 @@
     "key_toggle": {
       "type": "string",
       "title": "Shortcut: read, pause, resume",
-      "description": "Written like option+r, ctrl+option+space or f5. Empty keeps the default; /vocal-check shows the keys in use.",
+      "description": "Written like option+r, ctrl+option+space or f5. Empty keeps the default, Option+R; /vocal-check shows the keys in use.",
       "default": ""
     },
     "key_stop": {
       "type": "string",
       "title": "Shortcut: stop",
-      "description": "Empty keeps the default.",
+      "description": "Empty keeps the default, Option+X.",
       "default": ""
     },
     "key_back": {
       "type": "string",
       "title": "Shortcut: back one sentence",
-      "description": "Empty keeps the default.",
+      "description": "Empty keeps the default, Option+<.",
       "default": ""
     },
     "key_forward": {
       "type": "string",
       "title": "Shortcut: forward one sentence",
-      "description": "Empty keeps the default.",
+      "description": "Empty keeps the default, Option+>.",
       "default": ""
     },
     "key_slower": {
       "type": "string",
       "title": "Shortcut: slower",
-      "description": "Empty keeps the default.",
+      "description": "Empty keeps the default, Option+Down.",
       "default": ""
     },
     "key_faster": {
       "type": "string",
       "title": "Shortcut: faster",
-      "description": "Empty keeps the default.",
+      "description": "Empty keeps the default, Option+Up.",
       "default": ""
     }
   }

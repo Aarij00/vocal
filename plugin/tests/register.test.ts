@@ -76,7 +76,7 @@ test('setup builds, installs, starts, and says it is ready only once the voice i
   state.voice.detail = 'Setting up the voice'
   const answer = await $.command.run(typed('vocal-setup'))
   // The command ends, so that the session is not held while the voice downloads.
-  expect(answer.text).toContain('a message here says when it is ready')
+  expect(answer.text).toContain('Speak works only after that')
   await pause()
   state.voice = { ...state.voice, detail: 'Downloading Python' }
   await clock.advance(2000)
@@ -116,7 +116,7 @@ test('setup says why a voice failed, and does not follow a slow one for ever', a
   await $.command.run(typed('vocal-setup'))
   await pause()
   for (let i = 0; i < 300; i++) await clock.advance(2000)
-  await until(() => state.messages.some(message => message.includes('still downloading and will be used once it is there')))
+  await until(() => state.messages.some(message => message.includes('still downloading. Speak works as soon as it is ready')))
 })
 
 test('the check says what works and what is missing', async ($, on) => {

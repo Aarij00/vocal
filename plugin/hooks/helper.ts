@@ -17,7 +17,7 @@ type $ = EngineInterface
  * helper/Sources/vocal/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 6
+export const PROGRAM = 7
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -318,11 +318,12 @@ export async function finished($: $, reply: Reply, asked?: string) {
 
 /**
  * Has the program read a reply now, or pause or resume it if it is already the
- * reading. The latest reply stays what it was. False when it could not be told.
+ * reading. The latest reply stays what it was. Gives nothing when it could not
+ * be told, and says `installing` when it reads nothing until the voice is there.
  */
 export async function play($: $, reply: Reply) {
   keep(reply)
-  return (await tell($, '/play', { reply })) !== undefined
+  return tell($, '/play', { reply })
 }
 
 /** A control under a reply does what its shortcut does. False when it could not be told. */
@@ -450,8 +451,8 @@ function progress($: $, text?: string) {
 function outcome({ state, detail }: Status['voice'], keys: Status['keys']) {
   const press = `press ${keys.toggle} to hear the last reply.`
   if (state === 'ready') return `Vocal is ready: ${press}`
+  if (state === 'installing') return `Vocal's voice is still downloading. Speak works as soon as it is ready.`
   const works = `Vocal works with your Mac's own voice: ${press}`
-  if (state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
   return `${works} The better voice could not be set up: ${detail.replace(/\.$/, '')}. Run /vocal-setup again to retry.`
 }
 
@@ -515,8 +516,8 @@ export async function setup($: $): Promise<string> {
     if (voice.state !== 'installing') return outcome(voice, keys)
     void followVoice($, voice, keys).catch(() => {})
     return (
-      `Setting up the better voice. Keep working: a message here says when it is ready. ` +
-      `Until then, press ${keys.toggle} to hear the last reply in your Mac's own voice.`
+      'Downloading the voice, which takes about a minute and a half. Speak works only after that. ' +
+      'Keep working: a message here says when it is ready.'
     )
   } catch {
     return 'Vocal is installed but the program is not answering. Run /vocal-check to see why.'

@@ -9,7 +9,7 @@ final class Shortcuts: ShortcutRegistry {
     static let signature: OSType = 0x53504B48 // "SPKH"
 
     var onPress: ((Command) -> Void)?
-    private var references: [Command: EventHotKeyRef] = [:]
+    private var references: [Command: [EventHotKeyRef]] = [:]
 
     init() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -36,23 +36,26 @@ final class Shortcuts: ShortcutRegistry {
     }
 
     func register(_ command: Command, keys: KeyCombo) -> String? {
-        guard let code = Self.keyCode(keys.key) else { return "unknown key" }
         let index = Command.allCases.firstIndex(of: command)!
-        var reference: EventHotKeyRef?
-        let status = RegisterEventHotKey(
-            UInt32(code), Self.modifierFlags(keys.modifiers),
-            EventHotKeyID(signature: Self.signature, id: UInt32(index)),
-            GetApplicationEventTarget(), 0, &reference
-        )
-        guard status == noErr, let reference else {
-            return status == OSStatus(eventHotKeyExistsErr) ? "already in use" : "error \(status)"
+        for press in keys.presses {
+            guard let code = Self.keyCode(press.key) else { return "unknown key" }
+            var reference: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                UInt32(code), Self.modifierFlags(press.modifiers),
+                EventHotKeyID(signature: Self.signature, id: UInt32(index)),
+                GetApplicationEventTarget(), 0, &reference
+            )
+            guard status == noErr, let reference else {
+                unregister(command)
+                return status == OSStatus(eventHotKeyExistsErr) ? "already in use" : "error \(status)"
+            }
+            references[command, default: []].append(reference)
         }
-        references[command] = reference
         return nil
     }
 
     func unregister(_ command: Command) {
-        if let reference = references.removeValue(forKey: command) {
+        for reference in references.removeValue(forKey: command) ?? [] {
             UnregisterEventHotKey(reference)
         }
     }

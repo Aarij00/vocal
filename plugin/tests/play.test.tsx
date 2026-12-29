@@ -45,17 +45,20 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
     await ui.unmount()
   }
 
-  /** When the row under a reply shows: always, on hover, or never. */
+  /** How the row under a reply shows: it stays, comes on hover, or never. */
   async function place(uuid: string, text: string) {
     const { tree } = await look(uuid, text)
     const below = (tree.children ?? tree.props?.children)?.[1]
     if (!below) return 'never'
-    const { position, display, bottom, paddingLeft } = below.props
+    const { position, display, bottom, paddingLeft, marginTop } = below.props
     expect(paddingLeft).toBe(2)
-    // In the flow, or out of it in the same row, directly under the reply.
-    if (position !== 'absolute') return 'always'
+    // In the flow with a blank row above, or out of it, directly under the reply.
+    if (position !== 'absolute') {
+      expect(marginTop).toBe(1)
+      return 'stays'
+    }
     expect(bottom).toBe(-1)
-    if (display !== 'none') return 'while read'
+    expect(display).toBe('none')
     expect(below.hover ?? below.props.hover).toEqual({ display: 'flex' })
     return 'hover'
   }
@@ -87,14 +90,14 @@ const PLAYING = icons('⏮', '⏸', '⏭', '−', '+', '⏹')
 test('the latest reply always has the row under it, an older one while pointed at', async ($, on) => {
   const t = await session($, on)
   await t.turn('The first reply.', 'first')
-  expect(await t.place('first', 'The first reply.')).toBe('always')
+  expect(await t.place('first', 'The first reply.')).toBe('stays')
   expect(await t.buttons('first', 'The first reply.')).toEqual([REST])
   // While the next turn runs, what it writes before a tool call gets no row of its own.
   t.row('Looking now.', 'interim')
   expect(await t.place('interim', 'Looking now.')).toBe('hover')
-  expect(await t.place('first', 'The first reply.')).toBe('always')
+  expect(await t.place('first', 'The first reply.')).toBe('stays')
   await t.turn(OLD, 'second')
-  expect(await t.place('second', OLD)).toBe('always')
+  expect(await t.place('second', OLD)).toBe('stays')
   expect(await t.place('first', 'The first reply.')).toBe('hover')
   expect(await t.buttons('first', 'The first reply.')).toEqual([REST])
 })
@@ -115,13 +118,13 @@ test('a reply being read has the controls under its last row, without the pointe
   const id = t.sent('/reply')[0]!.body.reply.id
   await t.turn(OLD, 'other')
   await t.says('reading', id, '1.5')
-  expect(await t.place('late', 'Found it.')).toBe('while read')
+  expect(await t.place('late', 'Found it.')).toBe('stays')
   expect(await t.place('early', 'Looking now.')).toBe('hover')
   const late = await t.look('late', 'Found it.')
   expect(late.buttons).toEqual(PLAYING)
   expect(late.texts[0]).toBe('1.5× ')
   expect(late.texts.slice(1)).toEqual([
-    'Pause  Option+R', 'Back  Option+[', 'Next  Option+]', 'Slower  Option+-', 'Faster  Option+=', 'Stop  Option+X',
+    'Pause  Option+R', 'Back  Option+<', 'Next  Option+>', 'Slower  Option+Down', 'Faster  Option+Up', 'Stop  Option+X',
   ])
   expect(await t.buttons('other', OLD)).toEqual([REST])
   // Paused, here or because another pane started to read.
@@ -161,9 +164,9 @@ test('a narrow terminal loses whole things from the right, never pause and stop'
   await t.says('reading', t.sent('/reply')[0]!.body.reply.id)
   await t.says('paused', t.sent('/reply')[0]!.body.reply.id)
   await t.says('reading', t.sent('/reply')[0]!.body.reply.id)
-  // The widest thing said of a control is 16 columns; one without a key has only its name.
-  expect((await at(64)).texts).toContain('Stop')
-  expect((await at(63)).texts).toEqual([' 1×  '])
+  // The widest thing said of a control is 19 columns; one without a key has only its name.
+  expect((await at(67)).texts).toContain('Stop')
+  expect((await at(66)).texts).toEqual([' 1×  '])
   expect((await at(44)).buttons).toEqual(PLAYING)
   expect((await at(43)).buttons).toEqual(icons('⏮', '⏸', '⏭', '⏹'))
   expect((await at(28)).buttons).toEqual(icons('⏸', '⏹'))
@@ -176,13 +179,13 @@ test('/clear leaves no row behind, and /resume puts it under the loaded conversa
   await $.session.end({ reason: 'clear', sessionId: 's' } as any)
   await pause()
   await t.turn('After the clear.', 'next')
-  expect(await t.place('next', 'After the clear.')).toBe('always')
+  expect(await t.place('next', 'After the clear.')).toBe('stays')
   await $.session.end({ reason: 'resume', sessionId: 's' } as any)
   t.state.rows.length = 0
   t.row('From another day.', 'resumed')
   await t.clock.advance(300)
   await pause()
-  expect(await t.place('resumed', 'From another day.')).toBe('always')
+  expect(await t.place('resumed', 'From another day.')).toBe('stays')
 })
 
 test('an old reply is worded when first played, and played again without asking', async ($, on) => {
@@ -271,6 +274,13 @@ test('with the program not built, a press says to run setup and asks nothing', a
   await t.press('old', OLD)
   expect(t.state.toasts).toEqual(['To have replies read aloud, run /vocal-setup once.'])
   expect(t.state.asked).toHaveLength(0)
+})
+
+test('while the voice is still downloading, a press says so', async ($, on) => {
+  const t = await session($, on)
+  t.state.settingUp = true
+  await t.press('old', OLD)
+  expect(t.state.toasts).toEqual(["Vocal's voice is still downloading. Speak works as soon as it is ready."])
 })
 
 test('in a reopened session the button and the read key share the words', async ($, on) => {
