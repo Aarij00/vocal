@@ -1,6 +1,5 @@
 {
   "name": "vocal",
-  "version": "1.0.0",
   "description": "Vocal: press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
   "author": { "name": "Aarij Ashar" },
   "types": "./types/index.d.ts",
