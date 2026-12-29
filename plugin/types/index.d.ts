@@ -16,6 +16,8 @@ declare module 'claude-code' {
       } | null>
       /** True for the row of the last finished reply, which always has the row under it. */
       latest: StateFamily<boolean>
+      /** Whether this session reads each new reply by itself. */
+      autospeak: boolean
       /** The shortcuts in words, by command; `none` for a command without one. */
       keys: Record<string, string>
     }

@@ -21,6 +21,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     runs: [] as (readonly string[])[],
     /** Why the next build fails, when it does. */
     broken: '',
+    commands: [] as { name: string; argumentHint?: string }[],
     messages: [] as string[],
     hookEnvCalls: 0,
     reading: { state: 'idle' } as Record<string, string>,
@@ -60,7 +61,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
-  on('command.register', () => done(undefined))
+  on('command.register', (_: any, e: any) => (state.commands.push(e), done(undefined)))
   on('session.id', () => done('session-1'))
   on('session.messages', () => done(state.rows))
   on('ui.log', (_: any, e: any) => (state.messages.push(e.text), done(undefined)))

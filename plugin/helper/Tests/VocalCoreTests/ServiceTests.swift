@@ -164,6 +164,82 @@ final class Fixture {
         #expect(f.h.voice.texts == [first, second])
     }
 
+    /// Sends a reply that is to be read by itself, as a session with autospeak does.
+    private func speak(_ f: Fixture, _ session: String, _ id: String, _ text: String) async {
+        _ = await f.post("/reply", ["session": session, "speak": true, "reply": f.reply(id, text)])
+        f.h.run(0.5)
+    }
+
+    @Test func aReplyToBeSpokenTakesOverFromTheSameSessionsReading() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "reply": f.reply("r1", first)])
+        _ = await f.post("/play", ["session": "a", "reply": f.reply("r1", first)])
+        f.h.run(0.5)
+        await speak(f, "a", "r2", second)
+        #expect(f.h.voice.texts == [first, second])
+        #expect(f.h.player.state(of: "a") == .reading)
+        #expect(f.service.sessions.readingReply("a") == "r2")
+        #expect(f.service.sessions.reply(of: "a")?.id == "r2")
+        // A paused one gives way too.
+        f.service.press(.toggle)
+        await speak(f, "a", "r3", third)
+        #expect(f.h.voice.texts == [first, second, third])
+        #expect(f.h.player.state(of: "a") == .reading)
+    }
+
+    @Test func aReplyToBeSpokenDoesNotInterruptAnotherSession() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a"])
+        _ = await f.post("/hello", ["session": "b"])
+        await speak(f, "a", "r1", first)
+        await speak(f, "b", "r2", second)
+        #expect(f.h.voice.texts == [first])
+        #expect(f.h.player.state(of: "a") == .reading)
+        #expect(f.h.player.state(of: "b") == .idle)
+        // It is still the latest one there, and can be played.
+        #expect(f.service.sessions.reply(of: "b")?.id == "r2")
+        _ = await f.post("/play", ["session": "b", "reply": f.reply("r2", second)])
+        #expect(f.h.player.state(of: "b") == .reading)
+    }
+
+    @Test func aReadingPausedInAnotherSessionDoesNotBlockAReplyToBeSpoken() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        _ = await f.post("/hello", ["session": "b"])
+        await speak(f, "a", "r1", first)
+        f.service.press(.toggle)
+        #expect(f.h.player.state(of: "a") == .paused)
+        // "b" is not in focus, which does not matter.
+        await speak(f, "b", "r2", second)
+        #expect(f.h.player.state(of: "b") == .reading)
+        #expect(f.h.player.state(of: "a") == .paused)
+    }
+
+    @Test func aReplyToBeSpokenThatIsAlreadyBeingReadChangesNothing() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        await speak(f, "a", "r1", first)
+        await speak(f, "a", "r1", first)
+        #expect(f.h.player.state(of: "a") == .reading)
+        #expect(f.h.voice.texts == [first])
+        f.service.press(.toggle)
+        await speak(f, "a", "r1", first)
+        #expect(f.h.player.state(of: "a") == .paused)
+        #expect(f.h.voice.texts == [first])
+    }
+
+    @Test func aReplyToBeSpokenIsLeftSilentWhileTheVoiceIsBeingInstalled() async throws {
+        let f = try Fixture()
+        f.voiceState = "installing"
+        var outcomes: [Outcome] = []
+        f.service.controls.onOutcome = { outcomes.append($0) }
+        _ = await f.post("/hello", ["session": "a"])
+        await speak(f, "a", "r1", first)
+        #expect(f.h.voice.texts.isEmpty)
+        #expect(outcomes.isEmpty)
+        #expect(f.service.sessions.reply(of: "a")?.id == "r1")
+    }
+
     @Test func wordsStillToComeForAPlayedReplyCanBeReplaced() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a", "reply": f.reply("r2", second)])

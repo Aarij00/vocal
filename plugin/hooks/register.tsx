@@ -3,7 +3,10 @@
 
 import type { EngineInterface, Register } from 'claude-code'
 
-import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, shareKeys, userSent } from './helper'
+import {
+  autoSpeak, check, configure, connect, finished, focusChanged, forget, goodbye, isAutoSpeak, keepAutoSpeak,
+  nothingToRead, recallAutoSpeak, setup, shareKeys, userSent,
+} from './helper'
 import { assistantRows, displayMode } from './highlight'
 import { cancel, deliver, readRow, report } from './relay'
 import { forgetLatest, markLatest, registerRows } from './rows'
@@ -15,11 +18,12 @@ import { forgetLatest, markLatest, registerRows } from './rows'
 async function readEarlier($: EngineInterface, asked: string) {
   const row = (await assistantRows($)).at(-1)
   if (!row) return nothingToRead($, asked)
-  await readRow($, row, reply => finished($, reply, asked))
+  await readRow($, row, reply => finished($, reply, { asked }))
 }
 
 /** The row under the last reply, with the shortcuts it names. */
 async function showLatest($: EngineInterface) {
+  await keepAutoSpeak($)
   await shareKeys($)
   await markLatest($)
 }
@@ -48,6 +52,13 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     await $.command.register({ name: 'vocal-setup', description: 'Build and start the program that reads replies aloud' })
     await $.command.register({ name: 'vocal-check', description: 'Show what reading aloud has and what is missing' })
+    await $.command.register({
+      name: 'vocal-autospeak',
+      description: 'Read each new reply of this session aloud',
+      argumentHint: '[on|off]',
+    })
+    // Before anything that writes it: the plugin may have been loaded again.
+    await recallAutoSpeak($)
     if (e.isInteractive) {
       const { value } = await $.state.get({ plugin: 'engine', key: 'focus' })
       void focusChanged($, value ?? 'unknown', await $.clock.now()).catch(() => {})
@@ -92,7 +103,9 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       replies += 1
       const reply = { id: `r${replies}-${at}`, finishedAt: at, text: e.answer }
-      void deliver($, reply, one => finished($, one)).catch(() => {})
+      // A turn that was interrupted, or ended in an error, must not start talking.
+      const speak = isAutoSpeak && e.reason === 'answer' && !e.isAborted
+      void deliver($, reply, one => finished($, one, { speak })).catch(() => {})
     }
     return done
   }).catch(($, e, next) => next(e))
@@ -105,8 +118,9 @@ export const register: Register = (on, options) => {
     else await goodbye($)
     const ended = await next(e)
     // /resume swaps the conversation inside the process and no session.start
-    // follows, so its last reply is looked for once it is loaded.
-    if (e.reason === 'resume')
+    // follows, so its last reply is looked for once it is loaded. After /clear
+    // too, what the plugin keeps in the session's state has to be put back.
+    if (e.reason === 'resume' || e.reason === 'clear')
       void (async () => {
         for (const ms of [300, 3000]) {
           await $.clock.sleep(ms)
@@ -121,6 +135,11 @@ export const register: Register = (on, options) => {
     displayMode(e.presentation?.isFullscreen === false)
     return { text: await setup($), isTextDisplayOnly: true as const }
   }).catch(($, e, next) => ({ text: `Setup failed: ${next.error.message}`, isTextDisplayOnly: true as const }))
+
+  on('command.run', { command: 'vocal-autospeak' }, async ($, e) => ({
+    text: await autoSpeak($, e.args),
+    isTextDisplayOnly: true as const,
+  })).catch(($, e, next) => ({ text: `Autospeak was not changed: ${next.error.message}`, isTextDisplayOnly: true as const }))
 
   on('command.run', { command: 'vocal-check' }, async $ => ({
     text: await check($, report()),

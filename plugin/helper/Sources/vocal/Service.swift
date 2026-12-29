@@ -4,7 +4,7 @@ import VocalCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 7
+let programVersion = 8
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -40,6 +40,8 @@ struct Message: Decodable {
     var reply: Answer?
     /// The number of the request for a reply that this one answers.
     var asked: String?
+    /// The reply is to be read without anyone asking for it.
+    var speak: Bool?
     var replyId: String?
     var segmentId: String?
     var through: String?
@@ -316,7 +318,10 @@ final class Service {
             sessions.userSent(at: message.at ?? 0, in: id, discard: message.discard ?? false)
         case "/reply":
             let reply = message.reply?.reply
-            if let reply { sessions.setReply(reply, for: id) }
+            if let reply {
+                sessions.setReply(reply, for: id)
+                if message.speak == true { speak(reply, in: id) }
+            }
             // The one the read key asked for is read as soon as it is here.
             if let asked = message.asked, sessions.answered(asked, by: id) {
                 if reply?.segments.isEmpty == false {
@@ -358,6 +363,18 @@ final class Service {
             return
         }
         ok(["known": true])
+    }
+
+    /// Reads a reply that nobody pressed anything for. It takes over from this
+    /// session's earlier reading, but never pauses or resumes one: another
+    /// session that is being heard goes on, and so does this reply's own.
+    private func speak(_ reply: Reply, in id: Player.Owner) {
+        // Nothing to say about a voice still on its way, every time.
+        guard !reply.segments.isEmpty, !isSettingUp, (player.playing ?? id) == id else { return }
+        if player.state(of: id) != .idle, sessions.readingReply(id) == reply.id { return }
+        heard[id] = nil
+        sessions.willRead(reply.id, in: id)
+        controls.play(reply.segments, for: id)
     }
 
     /// Holds the request open until the session's reading changes. That it stays

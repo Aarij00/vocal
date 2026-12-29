@@ -17,7 +17,7 @@ type $ = EngineInterface
  * helper/Sources/vocal/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 7
+export const PROGRAM = 8
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -77,6 +77,8 @@ let focusAt = 0
 let greeted = false
 let running = false
 let ended = false
+/** Whether this session reads each new reply by itself. Never saved to disk. */
+export let isAutoSpeak = false
 /** What the program last said about this session's reading. */
 export let reading: Reading = { state: 'idle' }
 const told = new Set<string>()
@@ -182,6 +184,34 @@ export async function stop($: $) {
 
 /** As the program last said them, in words. */
 let shortcuts: Record<string, string> = {}
+
+/**
+ * Keeps the choice where /reload-plugins leaves it. /clear and /resume empty
+ * that, so it is put there again after them.
+ */
+export async function keepAutoSpeak($: $) {
+  const { value } = await $.state.get({ plugin: 'vocal', key: 'autospeak' })
+  if ((value ?? false) !== isAutoSpeak) await $.state.set({ plugin: 'vocal', key: 'autospeak' }, isAutoSpeak)
+}
+
+/** Takes up the choice made before the plugin was loaded again. */
+export async function recallAutoSpeak($: $) {
+  isAutoSpeak = (await $.state.get({ plugin: 'vocal', key: 'autospeak' })).value === true
+}
+
+/** /vocal-autospeak: `on`, `off`, or nothing to switch. Says what holds now. */
+export async function autoSpeak($: $, argument: string): Promise<string> {
+  const word = argument.trim().toLowerCase()
+  if (word && word !== 'on' && word !== 'off') return 'Use /vocal-autospeak on or /vocal-autospeak off.'
+  const wanted = word ? word === 'on' : !isAutoSpeak
+  if (wanted) {
+    const state = await installed($)
+    if (state !== 'ready') return isSettingUp ? WAIT : NOT_READY[state]
+  }
+  isAutoSpeak = wanted
+  await keepAutoSpeak($)
+  return wanted ? 'Autospeak is on: this session reads each new reply aloud.' : 'Autospeak is off.'
+}
 
 /** Puts the shortcuts where replies are drawn from. /clear and /resume empty that, so they are put again after them. */
 export async function shareKeys($: $, keys = shortcuts) {
@@ -309,11 +339,14 @@ export function replyById(id: string): Reply | undefined {
   return replies.get(id)
 }
 
-/** The session's latest reply. `asked` numbers the program's request that it answers. */
-export async function finished($: $, reply: Reply, asked?: string) {
+/**
+ * The session's latest reply. `asked` numbers the program's request that it
+ * answers. With `speak` the program reads it, unless another session is heard.
+ */
+export async function finished($: $, reply: Reply, { asked, speak }: { asked?: string; speak?: boolean } = {}) {
   keep(reply)
   latest = reply.id
-  await tell($, '/reply', { reply, ...(asked ? { asked } : {}) })
+  await tell($, '/reply', { reply, ...(asked ? { asked } : {}), ...(speak ? { speak } : {}) })
 }
 
 /**
@@ -420,6 +453,7 @@ export async function check($: $, wording: string): Promise<string> {
       : `Focus: this terminal reports it (now ${focus})`,
   )
   lines.push(wording)
+  lines.push(`Autospeak: ${isAutoSpeak ? 'on' : 'off'} (in this session)`)
   const { program, socket } = await locate($)
   lines.push(`Program file: ${program}`)
   lines.push(`Socket: ${socket}`)
