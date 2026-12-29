@@ -9,7 +9,7 @@ import type { EngineInterface, ModelCompleteResult } from 'claude-code'
 import { NOT_READY, installed, keep, listening, play, reading, replaceSegment, replyById, type Reply } from './helper'
 import { isOnRow, replyOfRow, rowsFor, track, type Row } from './highlight'
 import { transcript } from './place'
-import { PROMPT } from './prompt'
+import { wording } from './prompt'
 import { toSegments } from './segments'
 
 type $ = EngineInterface
@@ -104,8 +104,7 @@ async function ask($: $, id: string, text: string, script: ReturnType<typeof tra
     const stream = $.model.stream(
       {
         model: 'haiku',
-        system: PROMPT,
-        prompt: `<reply>\n${text}\n</reply>`,
+        ...wording(text),
         effort: 'low',
         maxTokens,
         timeoutMs: 60000,

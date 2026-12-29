@@ -2,6 +2,7 @@
 
 import { expect, test } from 'claude-code/testing'
 
+import { wording } from '../hooks/prompt'
 import { START, answered, pause, until, world } from './fake'
 
 const OLD = 'An older reply about the login.'
@@ -108,8 +109,8 @@ test('the reply being heard shows pause on each of its rows, and a paused one pl
   await until(() => t.sent('/reply').length === 1)
   const id = t.sent('/reply')[0]!.body.reply.id
   await t.says('reading', id)
-  expect(await t.buttons('early', 'Looking now.')).toEqual(['❚❚', '❚❚'])
-  expect(await t.buttons('late', 'Found it.')).toEqual(['❚❚', '❚❚'])
+  expect(await t.buttons('early', 'Looking now.')).toEqual(['‖ ', '‖ '])
+  expect(await t.buttons('late', 'Found it.')).toEqual(['‖ ', '‖ '])
   expect(await t.buttons('other', OLD)).toEqual(['▶ ', '▶ '])
   // A press on any row of it acts on that reading.
   await t.press('early', 'Looking now.')
@@ -129,7 +130,7 @@ test('a row of a reply that is not being read is read on its own', async ($, on)
   await $.turn.complete(answered('Looking now.\n\nFound it.'))
   await until(() => t.sent('/reply').length === 1)
   await t.press('late', 'Found it.')
-  expect(t.state.asked.at(-1)!.prompt).toBe('<reply>\nFound it.\n</reply>')
+  expect(t.state.asked.at(-1)!.prompt).toBe(wording('Found it.').prompt)
 })
 
 test('words that did not come are asked for again the next time it is played', async ($, on) => {

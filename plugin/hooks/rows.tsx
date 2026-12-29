@@ -18,7 +18,7 @@ function withButton(
   isPlaying: boolean,
   onPress: () => void,
 ) {
-  const label = isPlaying ? '❚❚' : '▶ '
+  const label = isPlaying ? '‖ ' : '▶ '
   return (
     <Box key={`speak-it-${row}`} flexDirection="column">
       {drawing}

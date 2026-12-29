@@ -3,7 +3,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { matching, transcript } from '../hooks/place'
-import { PROMPT } from '../hooks/prompt'
+import { wording } from '../hooks/prompt'
 import { toSegments } from '../hooks/segments'
 import { START, answered, pause, typed, until, world } from './fake'
 
@@ -54,8 +54,7 @@ test('the reply goes to Haiku as it is, and its sentences take the place of one 
   await $.turn.complete(answered(REPLY))
   await until(() => sent('/replace').length >= 1)
   await pause()
-  expect(state.asked[0]!.system).toBe(PROMPT)
-  expect(state.asked[0]!.prompt).toBe(`<reply>\n${REPLY}\n</reply>`)
+  expect(state.asked[0]!).toMatchObject(wording(REPLY))
   // The fake gives the answer in one piece: all but the last, then the last.
   const replaced = sent('/replace').map(request => request.body.segments.map((segment: any) => segment.text))
   expect(replaced).toEqual([
