@@ -14,7 +14,7 @@ type $ = EngineInterface
 
 /**
  * The program this plugin needs. Raise it, together with `programVersion` in
- * helper/Sources/speak-helper/Service.swift, whenever people have to run setup
+ * helper/Sources/speak-it/Service.swift, whenever people have to run setup
  * again to get a change.
  */
 export const PROGRAM = 5
