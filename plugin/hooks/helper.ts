@@ -504,7 +504,7 @@ async function install($: $): Promise<string> {
   progress($)
   if (built.exitCode !== 0) {
     const why = built.stdout.split('\n').find(line => line.startsWith('error: '))
-    return why?.slice(7, 320) ?? 'Vocal did not build.'
+    return why?.slice(7) ?? 'Vocal did not build.'
   }
   // Stopped only now, so that a session that restarts it gets the new one.
   await stop($)

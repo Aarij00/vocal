@@ -42,7 +42,12 @@ program() { # data folder
   local build=(xcrun swift build --configuration release --product vocal
     --package-path "$root/helper" --scratch-path "$data/build")
   if ! output=$("${build[@]}" 2>&1); then
-    why=$(printf '%s\n' "$output" | grep -m1 'error:')
+    # Without the colors, which the compiler uses even here. Its own complaint
+    # names a place in a file, and says more than the build's "a step failed".
+    output=$(printf '%s\n' "$output" | sed $'s/\x1b\\[[0-9;]*m//g')
+    why=$(printf '%s\n' "$output" | grep -m1 ':[0-9]*:[0-9]*: error:' || printf '%s\n' "$output" | grep -m1 'error:')
+    why=${why#"$root/"}
+    why=${why:0:300}
     fail "Vocal did not build. ${why:-Run \`swift build\` in $root/helper to see why.}"
   fi
   bin=$("${build[@]}" --show-bin-path 2>/dev/null) && version=$("$bin/vocal" --version) ||
