@@ -45,7 +45,7 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
     await ui.unmount()
   }
 
-  /** How the row under a reply shows: it stays, comes on hover, or never. */
+  /** How the row under a reply shows: it stays, while it is read, on hover, or never. */
   async function place(uuid: string, text: string) {
     const { tree } = await look(uuid, text)
     const below = (tree.children ?? tree.props?.children)?.[1]
@@ -58,7 +58,7 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
       return 'stays'
     }
     expect(bottom).toBe(-1)
-    expect(display).toBe('none')
+    if (display !== 'none') return 'while read'
     expect(below.hover ?? below.props.hover).toEqual({ display: 'flex' })
     return 'hover'
   }
@@ -118,7 +118,7 @@ test('a reply being read has the controls under its last row, without the pointe
   const id = t.sent('/reply')[0]!.body.reply.id
   await t.turn(OLD, 'other')
   await t.says('reading', id, '1.5')
-  expect(await t.place('late', 'Found it.')).toBe('stays')
+  expect(await t.place('late', 'Found it.')).toBe('while read')
   expect(await t.place('early', 'Looking now.')).toBe('hover')
   const late = await t.look('late', 'Found it.')
   expect(late.buttons).toEqual(PLAYING)
