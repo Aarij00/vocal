@@ -87,6 +87,14 @@ final class Fixture {
         Client(socketPath, "/watch", ["version": programVersion, "session": session, "seen": seen])
     }
 
+    /// A watch that stays open, as that of a session with nothing new to hear.
+    func heldWatch(_ session: String) async -> Client {
+        let first = watch(session, seen: "")
+        let seen = await first.answer()?.body["seen"] as! String
+        first.drop()
+        return watch(session, seen: seen)
+    }
+
     /// Lets the server read what clients have sent.
     func settle() async { try? await Task.sleep(for: .milliseconds(60)) }
 }
@@ -158,7 +166,7 @@ final class Fixture {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a"])
         #expect(f.activity == 1)
-        let client = f.watch("a", seen: "idle|||")
+        let client = await f.heldWatch("a")
         await f.settle()
         _ = await f.post("/status")
         #expect(f.activity == 1)
@@ -175,6 +183,33 @@ final class Fixture {
         #expect(f.service.sessions.isEmpty)
         _ = await f.post("/shutdown", ["version": programVersion + 1])
         #expect(f.quits == 1)
+    }
+
+    @Test func aButtonDoesWhatItsShortcutDoesToItsOwnSessionAndAWatchHearsTheSpeed() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "reply": f.reply("r1", first)])
+        _ = await f.post("/hello", ["session": "b", "focus": "focused", "at": 1, "reply": f.reply("r2", second)])
+        _ = await f.post("/press", ["session": "a", "command": "toggle"])
+        f.h.run(0.2)
+        _ = await f.post("/press", ["session": "b", "command": "toggle"])
+        f.h.run(0.2)
+        // "a" is paused while "b" is heard, and a button in "a" still acts on "a".
+        let watching = await f.watch("a", seen: "").answer()
+        #expect(watching?.body["speed"] as? String == "1.0")
+        #expect((watching?.body["keys"] as? [String: String])?["toggle"] == "Option+R")
+        let held = f.watch("a", seen: watching?.body["seen"] as! String)
+        _ = await f.post("/press", ["session": "a", "command": "faster"])
+        #expect((await held.answer())?.body["speed"] as? String == "1.25")
+        _ = await f.post("/press", ["session": "a", "command": "stop"])
+        #expect(f.h.player.state(of: "a") == .idle)
+        #expect(f.h.player.state(of: "b") == .reading)
+        // An idle session is told of no speed, so a change of it does not wake it.
+        let idle = await f.watch("a", seen: "").answer()
+        #expect(idle?.body["speed"] == nil)
+        let still = f.watch("a", seen: idle?.body["seen"] as! String)
+        _ = await f.post("/press", ["session": "b", "command": "faster"])
+        #expect(await still.answer(within: 0.2) == nil)
+        held.drop(); still.drop()
     }
 
     @Test func aWatchIsHeldUntilTheReadingChanges() async throws {
@@ -235,7 +270,7 @@ final class Fixture {
     @Test func aDroppedConnectionEndsTheSession() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r1", first)])
-        let client = f.watch("a", seen: "idle|||")
+        let client = await f.heldWatch("a")
         await f.settle()
         f.service.press(.toggle)
         let second = f.watch("a", seen: "reading|r1||")
@@ -252,7 +287,7 @@ final class Fixture {
     @Test func theProgramExitsAfterTheIdleTimeWithNoSession() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a"])
-        let client = f.watch("a", seen: "idle|||")
+        let client = await f.heldWatch("a")
         await f.settle()
         f.clock.time += 20
         f.service.tick()

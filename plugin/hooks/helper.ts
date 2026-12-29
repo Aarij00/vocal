@@ -7,6 +7,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
+import { showBar } from './bar'
 import { follow, forgetReplies, moved } from './highlight'
 import type { Segment } from './segments'
 
@@ -17,7 +18,7 @@ type $ = EngineInterface
  * helper/Sources/speak-it/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 5
+export const PROGRAM = 6
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -26,8 +27,14 @@ export type Reply = { id: string; finishedAt: number; segments: Segment[] }
 export type Focus = 'focused' | 'blurred' | 'unknown'
 export type Settings = { speed: number; keys: Record<string, string> }
 
-/** What the program says about this session's reading. */
-export type Reading = { state: 'idle' | 'reading' | 'paused'; replyId?: string; segmentId?: string }
+/** What the program says about this session's reading, and about its shortcuts. */
+export type Reading = {
+  state: 'idle' | 'reading' | 'paused'
+  replyId?: string
+  segmentId?: string
+  speed?: number
+  keys?: Record<string, string>
+}
 
 export type Status = {
   version: number
@@ -74,6 +81,13 @@ let ended = false
 /** What the program last said about this session's reading. */
 export let reading: Reading = { state: 'idle' }
 const told = new Set<string>()
+
+const SIGNS: Record<string, string> = { Ctrl: '⌃', Option: '⌥', Shift: '⇧', Cmd: '⌘' }
+
+/** A shortcut as macOS writes it, such as ⌥R; empty for a command without one. */
+export function shortcut(keys = 'none') {
+  return keys === 'none' ? '' : keys.replace(/(Ctrl|Option|Shift|Cmd)\+/g, (_, name: string) => SIGNS[name]!)
+}
 
 export function configure(values: Settings) {
   settings = values
@@ -224,6 +238,7 @@ export async function connect($: $, wanted: (asked: string) => void) {
       if (state !== 'ready') {
         greeted = false
         say($, NOT_READY[state])
+        await showBar($, null)
         await $.clock.sleep(5000)
         continue
       }
@@ -238,8 +253,10 @@ export async function connect($: $, wanted: (asked: string) => void) {
         greeted = false
       } else {
         seen = answer.body.seen
-        reading = { state: answer.body.state, replyId: answer.body.replyId, segmentId: answer.body.segmentId }
+        const { state: doing, replyId, segmentId, speed, keys } = answer.body
+        reading = { state: doing, replyId, segmentId, keys, ...(speed ? { speed: Number(speed) } : {}) }
         await follow($, reading)
+        await showBar($, reading)
         // The read key was pressed here and the program has no reply to read.
         const asked = answer.body.wanted as string | undefined
         if (asked && asked !== lastAsked) {
@@ -251,8 +268,9 @@ export async function connect($: $, wanted: (asked: string) => void) {
     } catch {
       if (ended) break
       greeted = false
-      reading = { state: 'idle' }
+      reading = { state: 'idle', keys: reading.keys }
       await follow($, reading)
+      await showBar($, reading)
       failures += 1
       try {
         // The session can end during any of these waits, and one that is ending
@@ -303,6 +321,12 @@ export async function finished($: $, reply: Reply, asked?: string) {
 export async function play($: $, reply: Reply) {
   keep(reply)
   return (await tell($, '/play', { reply })) !== undefined
+}
+
+/** A button of the bar does what its shortcut does. False when it could not be told. */
+export async function pressKey($: $, command: string) {
+  const answer = await tell($, '/press', { command })
+  return answer !== undefined && answer.known !== false
 }
 
 /** The conversation holds no reply to give. */
@@ -410,8 +434,24 @@ async function hasTools($: $) {
   }
 }
 
-/** Builds, installs and starts the program. Answers in a sentence or two. */
+/** How long setup stays to see the voice arrive. */
+const VOICE_WAIT = 600000
+
+/** One line by the prompt that setup keeps up to date; no text takes it away. A line may stay a minute. */
+function progress($: $, text?: string) {
+  $.ui.toast(text && `Speak It: ${text}`, { place: 'bar', key: 'setup', timeoutMs: 60000 })
+}
+
+/** Builds, installs and starts the program, and waits for the voice. Answers in a sentence or two. */
 export async function setup($: $): Promise<string> {
+  try {
+    return await install($)
+  } finally {
+    progress($)
+  }
+}
+
+async function install($: $): Promise<string> {
   if (!(await hasTools($))) {
     return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /speak-setup again. Nothing was changed."
   }
@@ -420,7 +460,7 @@ export async function setup($: $): Promise<string> {
     '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'speak-it',
     '--package-path', `${$.plugin.root}/helper`, '--scratch-path', `${data}/build`,
   ]
-  void $.ui.toast('Building Speak It. This takes about a minute.', { timeoutMs: 60000 })
+  progress($, 'Building. This takes about a minute.')
   const built = await $.process.run(build, { timeoutMs: 600000 })
   if (built.exitCode !== 0) {
     const errors = `${built.stdout}\n${built.stderr}`.split('\n').filter(line => line.includes('error:'))
@@ -430,12 +470,12 @@ export async function setup($: $): Promise<string> {
   // The program is moved into place, because writing over a program that ran
   // stops macOS from running it again. Beside it go the files the program needs
   // to download the better voice.
-  const install = await $.process.run([
+  const copied = await $.process.run([
     '/bin/sh', '-c',
     'mkdir -p "$1/bin" "$1/voice" && cp "$3/install.sh" "$3/worker.py" "$3/requirements.txt" "$1/voice/" && cp "$2/speak-it" "$1/bin/speak-it.new" && mv -f "$1/bin/speak-it.new" "$1/bin/speak-it"',
     'sh', data, where.stdout.trim(), `${$.plugin.root}/kokoro`,
   ])
-  if (install.exitCode !== 0) return `Speak It was built but could not be copied to ${data}.`
+  if (copied.exitCode !== 0) return `Speak It was built but could not be copied to ${data}.`
   await $.fs.write(`${data}/installed.json`, JSON.stringify({ version: PROGRAM }))
   // Stopped only now, so that a session that restarts it gets the new one.
   await stop($)
@@ -445,12 +485,21 @@ export async function setup($: $): Promise<string> {
   told.clear()
   await start($)
   try {
-    const { keys, voice } = await status($)
-    const works = `Speak It works now: press ${keys.toggle} to hear the last reply.`
-    if (voice.state === 'ready') return works
-    if (voice.state === 'failed') return `${works} The better voice could not be downloaded; /speak-check says why.`
-    return `${works} A better voice is downloading (about 220 MB) and will be used once it is there.`
+    let { keys, voice } = await status($)
+    const enough = (await $.clock.now()) + VOICE_WAIT
+    while (voice.state === 'installing' && (await $.clock.now()) < enough) {
+      progress($, voice.detail)
+      // Waited for in a process: a hook may run for ten seconds, which its own
+      // timers count toward and a process it waits for does not.
+      await $.process.run(['/bin/sleep', '2'])
+      voice = ((await post($, '/status')).body as Status).voice
+    }
+    const press = `press ${shortcut(keys.toggle)} to hear the last reply.`
+    if (voice.state === 'ready') return `Speak It is ready: ${press}`
+    const works = `Speak It works with your Mac's own voice: ${press}`
+    if (voice.state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
+    return `${works} The better voice could not be set up: ${voice.detail.replace(/\.$/, '')}. Run /speak-setup again to retry.`
   } catch {
-    return 'Speak It is installed but did not start. Run /speak-check to see why.'
+    return 'Speak It is installed but the program is not answering. Run /speak-check to see why.'
   }
 }

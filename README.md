@@ -20,7 +20,7 @@ Then, once:
 /speak-setup
 ```
 
-This builds a small background program, which takes about a minute, and starts it. It also downloads a natural voice (about 220 MB) in the background. Until that is done, replies are read in your Mac's own voice. If the download fails, run `/speak-setup` again.
+This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). It shows its progress and finishes when the voice is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/speak-setup` again to retry.
 
 ## Use
 
@@ -35,7 +35,9 @@ The shortcuts work in any app. With several Claude Code tabs open, Option+R read
 
 Nothing is read until you ask for it.
 
-In fullscreen mode (`/tui fullscreen`), the sentence being read is highlighted, and pointing at any reply, old or new, shows a play button.
+A bar under the prompt does what the shortcuts do, for that session. It shows the play button and its shortcut and, while a reply is being read or is paused, the other controls and the speed. `hide` removes it from every session, and `/speak-bar` brings it back.
+
+In fullscreen mode (`/tui fullscreen`), the sentence being read is highlighted, the bar can be clicked, and pointing at any reply, old or new, shows a `Read aloud` button under it, which pauses and resumes the reply being read. If the end of a long reply is scrolled out of view, the button also shows above the reply. In the other display mode the bar only shows the shortcuts.
 
 You can change the shortcuts and the starting speed with `/plugin`, in the settings of Speak It. `/speak-check` shows what is working and what is missing.
 

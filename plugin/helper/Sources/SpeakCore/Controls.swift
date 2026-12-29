@@ -2,6 +2,11 @@
 public enum Command: CaseIterable, Sendable {
     case toggle, stop, back, forward, slower, faster
 
+    public init?(name: String?) {
+        guard let command = Self.allCases.first(where: { $0.name == name }) else { return nil }
+        self = command
+    }
+
     /// The shortcut used unless the settings give another. The only place the
     /// defaults are written.
     public var defaultKeys: String {
@@ -69,7 +74,8 @@ public final class Controls {
     /// The shortcut of each command.
     public private(set) var keys = Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0, $0.defaultCombo) })
 
-    /// Called when a reading starts, pauses, resumes or goes away.
+    /// Called when a reading starts, pauses, resumes or goes away, and when the
+    /// speed changes.
     public var onChange: (@MainActor () -> Void)?
 
     /// Called once a shortcut has done its work, with what it did. Not called
@@ -151,7 +157,13 @@ public final class Controls {
         if let outcome = perform(command, focused: focused) { onOutcome?(outcome) }
     }
 
-    private func perform(_ command: Command, focused: Player.Owner?) -> Outcome? {
+    /// A button in one session: what the shortcut does, but to that session's
+    /// reading even while another one is heard.
+    public func press(_ command: Command, in owner: Player.Owner) {
+        if let outcome = perform(command, focused: owner, isButton: true) { onOutcome?(outcome) }
+    }
+
+    private func perform(_ command: Command, focused: Player.Owner?, isButton: Bool = false) -> Outcome? {
         if command == .toggle {
             guard let owner = focused ?? unfocused() else {
                 alert()
@@ -159,8 +171,11 @@ public final class Controls {
             }
             return toggle(owner)
         }
-        let paused = focused.flatMap { player.state(of: $0) == .paused ? $0 : nil }
-        guard let target = player.playing ?? paused else { return nil }
+        let own = focused.flatMap { owner in
+            let state = player.state(of: owner)
+            return state == .paused || (isButton && state == .reading) ? owner : nil
+        }
+        guard let target = isButton ? own : player.playing ?? own else { return nil }
         switch command {
         case .toggle: return nil
         case .stop:

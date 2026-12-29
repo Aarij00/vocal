@@ -7,27 +7,32 @@ import { displayMode, drawMarked } from './highlight'
 import { press } from './relay'
 
 /**
- * The button shows at the reply's top, over the bullet, and in the blank row
- * under it, since the top of a long reply is often scrolled away. Both are placed
- * out of the flow, so that nothing moves when they show.
+ * The button shows in the blank row under the reply. Where the reply's end is
+ * scrolled out of view it shows at the top right too, in the blank row above the
+ * reply. Both are placed out of the flow, so that nothing moves or is covered.
  */
 function withButton(
   { Box, Button }: Pick<Elements['terminal'], 'Box' | 'Button'>,
   row: string,
   drawing: RenderElement,
-  isPlaying: boolean,
+  label: string,
+  isEndHidden: boolean,
   onPress: () => void,
 ) {
-  const label = isPlaying ? '‖ ' : '▶ '
   return (
     <Box key={`speak-it-${row}`} flexDirection="column">
       {drawing}
-      <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }}>
+      {/* As wide as the reply, so that the pointer can cross the row to the button. */}
+      <Box position="absolute" bottom={-1} left={0} right={0} paddingLeft={2} display="none" hover={{ display: 'flex' }}>
         <Button key="play" plain label={label} onPress={onPress} />
       </Box>
-      <Box position="absolute" bottom={-1} left={0} display="none" hover={{ display: 'flex' }}>
-        <Button key="play-below" plain label={label} onPress={onPress} />
-      </Box>
+      {isEndHidden ? (
+        <Box position="absolute" top={0} right={0} display="none" hover={{ display: 'flex' }}>
+          <Button key="play-top" plain label={label} onPress={onPress} />
+        </Box>
+      ) : (
+        []
+      )}
     </Box>
   )
 }
@@ -44,8 +49,10 @@ export function registerRows(on: On) {
     const elements = $.ui.resolve(e)
     const marked = value?.mark ? drawMarked(elements, e.props.text, e.props.isFirstOfReply, value.mark) : undefined
     const drawing = marked ?? (await next(e))
-    const isPlaying = value ? !value.isPaused : false
+    const label = !value ? '▶ Read aloud' : value.isPaused ? '▶ Resume' : '‖ Pause'
+    const { onScreen } = e.props
+    const isEndHidden = onScreen ? onScreen.last < onScreen.of - 1 : false
     // Not waited for: wording a reply takes longer than a press may.
-    return withButton(elements, e.requestId, drawing, isPlaying, () => void press($, e.requestId, e.props.text).catch(() => {}))
+    return withButton(elements, e.requestId, drawing, label, isEndHidden, () => void press($, e.requestId, e.props.text).catch(() => {}))
   }).catch(($, e, next) => next(e))
 }

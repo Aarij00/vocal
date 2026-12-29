@@ -39,7 +39,8 @@ public final class Player {
     /// One speed for all readings.
     public var rate: Float { output.rate }
 
-    /// Called when a reading starts, pauses, resumes or goes away.
+    /// Called when a reading starts, pauses, resumes or goes away, and when the
+    /// speed changes.
     public var onChange: (@MainActor () -> Void)?
     public var onSegmentStart: (@MainActor (Owner, Int, Segment) -> Void)?
     public var onFinish: (@MainActor (Owner) -> Void)?
@@ -226,8 +227,10 @@ public final class Player {
     }
 
     public func setRate(_ rate: Float) {
+        let before = output.rate
         output.rate = min(max(rate, Self.rateRange.lowerBound), Self.rateRange.upperBound)
         pump()
+        if output.rate != before { onChange?() }
     }
 
     /// Replaces a segment, or the run of segments from it to `last`, with one or

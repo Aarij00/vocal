@@ -70,13 +70,25 @@ test('setup without the developer tools says how to get them and changes nothing
   expect(state.hookEnvCalls).toBe(0)
 })
 
-test('setup builds, installs the program and the voice files, starts and says which key', async ($, on) => {
+test('setup builds, installs, starts, and finishes only once the voice is ready', async ($, on) => {
   const { state } = world(on, { built: false })
   state.running = 0
+  const steps = ['Downloading Python', 'Downloading the voices (28 MB)']
+  state.voice.detail = 'Setting up the voice'
+  state.onWait = () => {
+    const step = steps.shift()
+    state.voice = step ? { ...state.voice, detail: step } : { name: 'Kokoro', state: 'ready', detail: '' }
+  }
   const answer = await $.command.run(typed('speak-setup'))
-  expect(answer.text).toBe(
-    'Speak It works now: press Option+R to hear the last reply. A better voice is downloading (about 220 MB) and will be used once it is there.',
-  )
+  expect(answer.text).toBe('Speak It is ready: press ⌥R to hear the last reply.')
+  expect(state.toasts).toEqual([
+    'Speak It: Building. This takes about a minute.',
+    'Speak It: Setting up the voice',
+    'Speak It: Downloading Python',
+    'Speak It: Downloading the voices (28 MB)',
+    // The line is taken away.
+    '',
+  ])
   const build = state.runs.find(argv => argv.includes('build'))!
   expect(build).toContain('/data/build')
   expect(build).toContain('speak-it')
@@ -85,7 +97,21 @@ test('setup builds, installs the program and the voice files, starts and says wh
   expect(install[4]).toBe('/data')
   expect(install[6]).toContain('/kokoro')
   expect(state.writes).toEqual([{ path: '/data/installed.json', content: `{"version":${PROGRAM}}` }])
-  expect(state.runs.at(-1)).toEqual(['/data/bin/speak-it', '--start', '--dir', '/Users/me/.speak-it'])
+  expect(state.runs).toContainEqual(['/data/bin/speak-it', '--start', '--dir', '/Users/me/.speak-it'])
+})
+
+test('setup says why a voice failed, and does not wait for a slow one for ever', async ($, on) => {
+  const { state } = world(on, { built: false })
+  state.voice = { name: 'Samantha', state: 'failed', detail: 'Could not download the voices (curl error 6)' }
+  const failed = await $.command.run(typed('speak-setup'))
+  expect(failed.text).toBe(
+    "Speak It works with your Mac's own voice: press ⌥R to hear the last reply. " +
+      'The better voice could not be set up: Could not download the voices (curl error 6). Run /speak-setup again to retry.',
+  )
+  state.voice = { name: 'Samantha', state: 'installing', detail: 'Downloading Python' }
+  const slow = await $.command.run(typed('speak-setup'))
+  expect(slow.text).toContain('still downloading and will be used once it is there')
+  expect(state.runs.filter(argv => argv[0] === '/bin/sleep')).toHaveLength(300)
 })
 
 test('the check says what works and what is missing', async ($, on) => {

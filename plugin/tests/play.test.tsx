@@ -55,25 +55,26 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
   return { ...fake, row, mount, buttons, press, says, played }
 }
 
-test('a button is there to show on hover, over the bullet and under the reply', async ($, on) => {
+test('a button is there to show on hover under the reply, and above one whose end is off screen', async ($, on) => {
   const t = await session($, on)
   const ui = await t.mount('old', OLD)
   const tree: any = await ui.drawn()
   await ui.unmount()
-  // A keyed box holds the reply as it was, and two boxes out of the flow that are not drawn at rest.
+  // A keyed box holds the reply as it was, and one box out of the flow that is not drawn at rest.
   expect(tree.props.key ?? tree.key).toBe('speak-it-old')
-  const [own, top, below] = tree.children ?? tree.props.children
+  const [own, below] = tree.children ?? tree.props.children
   expect(own.type).toBe('Markdown')
-  for (const box of [top, below]) {
-    expect([box.props.position, box.props.display, box.hover]).toEqual(['absolute', 'none', { display: 'flex' }])
-  }
-  expect([top.props.top, below.props.bottom]).toEqual([1, -1])
-  expect(await t.buttons('old', OLD)).toEqual(['▶ ', '▶ '])
+  expect([below.props.position, below.props.display, below.hover, below.props.bottom]).toEqual([
+    'absolute', 'none', { display: 'flex' }, -1,
+  ])
+  expect(await t.buttons('old', OLD)).toEqual(['▶ Read aloud'])
+  const tall = { onScreen: { first: 0, last: 30, of: 80 } }
+  expect(await t.buttons('old', OLD, tall)).toEqual(['▶ Read aloud', '▶ Read aloud'])
+  expect(await t.buttons('old', OLD, { onScreen: { first: 50, last: 79, of: 80 } })).toEqual(['▶ Read aloud'])
   // Classic mode draws nothing again, and a summary is not the reply.
   expect(await t.buttons('old', OLD, {}, { ...SCREEN, isFullscreen: false })).toEqual([])
   expect(await t.buttons('old', OLD, { isSummary: true })).toEqual([])
 })
-
 
 test('an old reply is worded when first played, and played again without asking', async ($, on) => {
   const t = await session($, on)
@@ -81,7 +82,7 @@ test('an old reply is worded when first played, and played again without asking'
   await t.buttons('old', OLD)
   expect(t.state.asked).toHaveLength(0)
   await t.press('old', OLD)
-  await t.press('old', OLD, 'play-below')
+  await t.press('old', OLD)
   expect(t.state.asked).toHaveLength(1)
   expect(t.played()).toHaveLength(2)
   expect(t.played()[1].id).toBe(t.played()[0].id)
@@ -109,28 +110,18 @@ test('the reply being heard shows pause on each of its rows, and a paused one pl
   await until(() => t.sent('/reply').length === 1)
   const id = t.sent('/reply')[0]!.body.reply.id
   await t.says('reading', id)
-  expect(await t.buttons('early', 'Looking now.')).toEqual(['‖ ', '‖ '])
-  expect(await t.buttons('late', 'Found it.')).toEqual(['‖ ', '‖ '])
-  expect(await t.buttons('other', OLD)).toEqual(['▶ ', '▶ '])
+  expect(await t.buttons('early', 'Looking now.')).toEqual(['‖ Pause'])
+  expect(await t.buttons('late', 'Found it.')).toEqual(['‖ Pause'])
+  expect(await t.buttons('other', OLD)).toEqual(['▶ Read aloud'])
   // A press on any row of it acts on that reading.
   await t.press('early', 'Looking now.')
   expect(t.played().at(-1).id).toBe(id)
   await t.says('paused', id)
-  expect(await t.buttons('late', 'Found it.')).toEqual(['▶ ', '▶ '])
+  expect(await t.buttons('late', 'Found it.')).toEqual(['▶ Resume'])
   // A row that is not in it is read on its own.
   await t.press('other', OLD)
   expect(t.played().at(-1).id).not.toBe(id)
-  expect(t.state.asked.at(-1)!.prompt).toContain(OLD)
-})
-
-test('a row of a reply that is not being read is read on its own', async ($, on) => {
-  const t = await session($, on)
-  t.row('Looking now.', 'early')
-  t.row('Found it.', 'late')
-  await $.turn.complete(answered('Looking now.\n\nFound it.'))
-  await until(() => t.sent('/reply').length === 1)
-  await t.press('late', 'Found it.')
-  expect(t.state.asked.at(-1)!.prompt).toBe(wording('Found it.').prompt)
+  expect(t.state.asked.at(-1)!.prompt).toBe(wording(OLD).prompt)
 })
 
 test('words that did not come are asked for again the next time it is played', async ($, on) => {

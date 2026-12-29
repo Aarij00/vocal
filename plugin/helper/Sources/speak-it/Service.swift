@@ -4,7 +4,7 @@ import SpeakCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 5
+let programVersion = 6
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -183,12 +183,19 @@ final class Service {
             result["replyId"] = sessions.readingReply(id)
             result["segmentId"] = heard[id]
         }
+        // Only shown beside a reading, so an idle session does not hear of it.
+        if state != .idle { result["speed"] = "\(player.rate)" }
         result["wanted"] = sessions.wanted(of: id)
         return result
     }
 
     private func key(_ snapshot: [String: String]) -> String {
-        ["state", "replyId", "segmentId", "wanted"].map { snapshot[$0] ?? "" }.joined(separator: "|")
+        let fields = ["state", "replyId", "segmentId", "speed", "wanted"].map { snapshot[$0] ?? "" }
+        return (fields + Command.allCases.map { shortcutNames[$0.name]! }).joined(separator: "|")
+    }
+
+    private var shortcutNames: [String: String] {
+        Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0.name, controls.keys[$0]?.description ?? "none") })
     }
 
     private var notifying = false
@@ -213,6 +220,7 @@ final class Service {
         watchers.removeAll { $0 === watcher }
         var result: [String: Any] = snapshot(watcher.session)
         result["seen"] = key(snapshot(watcher.session))
+        result["keys"] = shortcutNames
         result["known"] = sessions.contains(watcher.session)
         sessions.connectionClosed(watcher.session)
         watcher.exchange.respond(200, encode(result))
@@ -230,9 +238,7 @@ final class Service {
             "version": programVersion,
             "instance": instance,
             "problems": problems,
-            "keys": Dictionary(uniqueKeysWithValues: Command.allCases.map {
-                ($0.name, controls.keys[$0]?.description ?? "none")
-            }),
+            "keys": shortcutNames,
             "voice": ["name": voice.name, "state": voice.state, "detail": voice.detail],
             "speed": Double(player.rate),
             "sessions": sessions.ids.count,
@@ -246,6 +252,7 @@ final class Service {
         if let speed = settings.speed, speed != applied?.speed { player.setRate(Float(speed)) }
         applied = settings
         problems = found
+        changed()
     }
 
     func handle(_ exchange: Exchange) {
@@ -265,7 +272,7 @@ final class Service {
             ok(testState())
             return
         case "/test/press" where testControl:
-            guard let command = Command.allCases.first(where: { $0.name == message?.command }) else { break }
+            guard let command = Command(name: message?.command) else { break }
             press(command)
             ok(testState())
             return
@@ -333,6 +340,8 @@ final class Service {
                 sessions.willRead(reply.id, in: id)
                 controls.play(reply.segments, for: id)
             }
+        case "/press":
+            if let command = Command(name: message.command) { controls.press(command, in: id) }
         case "/forget":
             sessions.forgetReply(of: id)
         case "/bye":

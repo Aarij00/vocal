@@ -29,6 +29,10 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     toasts: [] as string[],
     voice: { name: 'Samantha', state: 'installing', detail: '' },
+    /** Run while setup waits for the voice, before the time it waits has passed. */
+    onWait: () => {},
+    /** What the plugin keeps between sessions. */
+    store: {} as Record<string, unknown>,
     /** What the program says to a replacement. */
     taken: true,
     /** The conversation's rows. */
@@ -76,9 +80,16 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     state.built = true
     return done(undefined)
   })
-  on('process.run', (_: any, e: any) => {
+  on('store.get', (_: any, e: any) => done(state.store[e.key]))
+  on('store.set', (_: any, e: any) => ((state.store[e.key] = e.value), done(undefined)))
+  on('process.run', async (_: any, e: any) => {
     const argv: string[] = e.argv
     state.runs.push(argv)
+    if (argv[0] === '/bin/sleep') {
+      state.onWait()
+      await clock.advance(Number(argv[1]) * 1000)
+      return ran(0)
+    }
     if (argv[0] === '/usr/bin/xcode-select') return ran(state.tools ? 0 : 2)
     if (argv[1] === '--start') {
       if (!state.running) state.running = PROGRAM
@@ -94,6 +105,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       return { deny: 'connect ENOENT' }
     }
     state.requests.push({ route, body, socketPath: e.init.socketPath })
+    const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
     const answer = (status: number, value: unknown) => done({ status, ok: status === 200, headers: {}, text: JSON.stringify(value) })
     if (route === '/shutdown') {
       state.running = 0
@@ -101,14 +113,13 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     }
     if (body.version !== state.running) return answer(409, { version: state.running })
     if (route === '/hello' || route === '/status') {
-      const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
       return answer(200, { version: PROGRAM, problems: state.problems, keys, voice: state.voice, speed: 1, sessions: 1 })
     }
     if (route === '/watch') {
       // Held, as the program holds it, until there is something else to say.
       const key = () => Object.values(state.reading).join('|')
       if (body.seen === key()) await clock.sleep(25000)
-      return answer(200, { known: true, seen: key(), ...state.reading })
+      return answer(200, { known: true, seen: key(), keys, ...state.reading })
     }
     if (route === '/replace') return answer(200, { known: true, replaced: state.taken })
     return answer(200, { known: true })
