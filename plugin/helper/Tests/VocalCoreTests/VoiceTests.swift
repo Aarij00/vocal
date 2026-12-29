@@ -125,8 +125,11 @@ final class FakeNeural: NeuralVoice {
             printf '{"id": 1, "samples": 2, "rest": ""}\n\000\000\200\077\000\000\200\077'
             echo '{"id": 1, "done": true}'; cat >/dev/null
             """#, now: { clock.time })
+        var loaded = 0
+        voice.onReady = { loaded += 1 }
         let result = await speak(voice)
         #expect(!result.failed)
+        #expect(loaded == 1)
         #expect(result.samples == [1, 1])
         let process = try #require(voice.processID)
         clock.time += KokoroVoice.idleLimit - 1

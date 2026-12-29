@@ -16,6 +16,8 @@ public final class KokoroVoice: NeuralVoice {
     static let maxDeaths = 3
 
     public let name = "Heart"
+    /// Called each time a process has loaded and can speak.
+    public var onReady: (@MainActor () -> Void)?
 
     private final class Worker {
         let process = Process()
@@ -196,7 +198,10 @@ public final class KokoroVoice: NeuralVoice {
     }
 
     private func handle(_ message: Message, _ samples: [Float], from worker: Worker) {
-        if message.ready == true { worker.ready = true }
+        if message.ready == true {
+            worker.ready = true
+            onReady?()
+        }
         guard let id = message.id else { return }
         if message.samples != nil {
             if request?.id == id { request?.onSamples(samples, message.rest ?? "") }

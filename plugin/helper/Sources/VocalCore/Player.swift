@@ -53,6 +53,8 @@ public final class Player {
     private struct Audio {
         var samples: [Float] = []
         var complete = false
+        /// The voice that made it.
+        var voice: String?
     }
 
     private final class Reading {
@@ -259,6 +261,25 @@ public final class Player {
             pump()
         }
         return true
+    }
+
+    /// Makes again what another voice than `name` made and has not started, for
+    /// when that one can speak again.
+    public func remake(notBy name: String) {
+        if loaded != nil { tick() }
+        for (owner, reading) in readings {
+            let others = reading.audio.filter { $0.value.voice != nil && $0.value.voice != name }
+            let stale = Set(others.keys).subtracting(reading.started)
+            guard !stale.isEmpty else { continue }
+            guard owner == loaded else {
+                for index in stale { reading.audio[index] = nil }
+                continue
+            }
+            let current = loadedPosition
+            if let generating, stale.contains(generating.segment) { cancelGeneration() }
+            for index in stale { reading.audio[index] = nil }
+            if slices.contains(where: { stale.contains($0.segment) }) { restart(at: current) } else { pump() }
+        }
     }
 
     /// Puts `replacement` where the segments in `range` are, and moves what is
@@ -543,6 +564,7 @@ public final class Player {
             onSamples: { [weak self, weak reading] samples in
                 guard let self, self.generating?.request == id else { return }
                 reading?.audio[wanted]?.samples += samples
+                reading?.audio[wanted]?.voice = self.voice.name
                 reading?.voice = self.voice.name
                 self.lastProgress = self.now()
                 self.pump()

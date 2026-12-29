@@ -40,6 +40,19 @@ import Testing
         #expect(paused.offset > 1000)
     }
 
+    @Test func whatAStandInVoiceMadeAheadIsMadeAgainOnceTheOtherIsBack() {
+        start(first, second, third)
+        h.run(0.5)
+        #expect(h.voice.texts == [first, second, third])
+        h.voice.name = "back"
+        h.player.remake(notBy: "back")
+        h.run(8)
+        // The sentence being heard is left as it is.
+        #expect(h.voice.texts == [first, second, third, second, third])
+        #expect(h.output.heard == samples(first) + samples(second) + samples(third))
+        #expect(h.finished == ["a"])
+    }
+
     @Test func changingSpeedKeepsSegmentAndPosition() throws {
         start(first, second)
         h.run(1)

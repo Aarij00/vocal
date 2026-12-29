@@ -94,13 +94,15 @@ let voice = FallbackVoice(preferred: kokoro, backup: macVoice)
     case .ready where kokoro.gaveUp:
         VoiceStatus(name: mac, state: "failed", detail: "Kokoro kept stopping. It is tried again when the program restarts.")
     case .ready: VoiceStatus(name: kokoro.name, state: "ready")
-    case let .installing(step): VoiceStatus(name: mac, state: "installing", detail: step)
+    case let .installing(step): VoiceStatus(name: kokoro.name, state: "installing", detail: step)
     case let .failed(reason): VoiceStatus(name: mac, state: "failed", detail: reason)
     case .missing: VoiceStatus(name: mac, state: "missing")
     }
 }
 
 let player = Player(voice: voice, output: output)
+// After a restart of Kokoro, what the Mac's voice made ahead is made again.
+kokoro.onReady = { player.remake(notBy: kokoro.name) }
 
 @MainActor func playAlert() {
     if !muted { NSSound(named: "Funk")?.play() }
