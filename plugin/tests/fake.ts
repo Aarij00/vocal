@@ -24,6 +24,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     hookEnvCalls: 0,
     reading: { state: 'idle' } as Record<string, string>,
     problems: [] as string[],
+    keys: { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' } as Record<string, string>,
     /** The requests made to Haiku, and what it says to the next one. */
     asked: [] as { model: string; system: string; prompt: string; effort?: string; maxTokens?: number }[],
     model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
@@ -94,7 +95,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       return { deny: 'connect ENOENT' }
     }
     state.requests.push({ route, body, socketPath: e.init.socketPath })
-    const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
+    const { keys } = state
     const answer = (status: number, value: unknown) => done({ status, ok: status === 200, headers: {}, text: JSON.stringify(value) })
     if (route === '/shutdown') {
       state.running = 0

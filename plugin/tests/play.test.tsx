@@ -1,4 +1,4 @@
-// The Vocal button under a reply in the transcript.
+// The Vocal row under a reply in the transcript.
 
 import { expect, test } from 'claude-code/testing'
 
@@ -27,13 +27,16 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
       props: { text, isFirstOfReply: true, ...more }, viewport,
     })
 
-  /** What a row's button says, as drawn now. */
-  async function buttons(uuid: string, text: string, more: Record<string, unknown> = {}, viewport = SCREEN) {
+  /** A row's buttons, its dim words and where it is, as drawn now. */
+  async function look(uuid: string, text: string, more: Record<string, unknown> = {}, viewport = SCREEN) {
     const ui = await mount(uuid, text, more, viewport)
-    const found = await ui.findAll({ type: 'Button' })
+    const buttons = (await ui.findAll({ type: 'Button' })).map((button: any) => button.text || button.props.label)
+    const texts = (await ui.findAll({ type: 'Text' })).filter((node: any) => node.props.dimColor).map((node: any) => node.text)
+    const tree: any = await ui.drawn()
     await ui.unmount()
-    return found.map((button: any) => button.text)
+    return { buttons, texts, tree }
   }
+  const buttons = async (...args: Parameters<typeof look>) => (await look(...args)).buttons
 
   async function press(uuid: string, text: string, key = 'play') {
     const ui = await mount(uuid, text)
@@ -42,18 +45,18 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
     await ui.unmount()
   }
 
-  /** Where the button is under a row: always there, on hover, or nowhere. */
-  async function place(uuid: string, text: string, viewport = SCREEN) {
-    const ui = await mount(uuid, text, {}, viewport)
-    const tree: any = await ui.drawn()
-    await ui.unmount()
+  /** When the row under a reply shows: always, on hover, or never. */
+  async function place(uuid: string, text: string) {
+    const { tree } = await look(uuid, text)
     const below = (tree.children ?? tree.props?.children)?.[1]
-    if (!below) return 'none'
+    if (!below) return 'never'
     const { position, display, bottom, paddingLeft } = below.props
     expect(paddingLeft).toBe(2)
+    // In the flow, or out of it in the same row, directly under the reply.
     if (position !== 'absolute') return 'always'
-    // Out of the flow, in the row directly under the reply, so that nothing moves.
-    expect([display, bottom, below.hover ?? below.props.hover]).toEqual(['none', -1, { display: 'flex' }])
+    expect(bottom).toBe(-1)
+    if (display !== 'none') return 'while read'
+    expect(below.hover ?? below.props.hover).toEqual({ display: 'flex' })
     return 'hover'
   }
 
@@ -65,8 +68,8 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
   }
 
   /** The program says what it is doing. */
-  async function says(state: 'idle' | 'reading' | 'paused', replyId = '') {
-    fake.state.reading = state === 'idle' ? { state } : { state, replyId, segmentId: 'h0' }
+  async function says(state: 'idle' | 'reading' | 'paused', replyId = '', speed = '1.0') {
+    fake.state.reading = state === 'idle' ? { state } : { state, replyId, segmentId: 'h0', speed }
     const watches = fake.sent('/watch').length
     await fake.clock.advance(25000)
     await until(() => fake.sent('/watch').length > watches, 'the next watch')
@@ -74,17 +77,19 @@ async function session($: any, on: any, options: { built?: boolean } = {}) {
   }
 
   const played = () => fake.sent('/play').map(request => request.body.reply)
-  return { ...fake, row, mount, buttons, place, turn, press, says, played }
+  return { ...fake, row, mount, look, buttons, place, turn, press, says, played }
 }
 
-const REST = ' ııııı Vocal   Read aloud  Option+R'
+const REST = ' Vocal   ⏵ Speak  Option+R'
+const icons = (...symbols: string[]) => symbols.map(symbol => ` ${symbol} `)
+const PLAYING = icons('⏮', '⏸', '⏭', '−', '+', '⏹')
 
-test('the latest reply always has the button under it, an older one while pointed at', async ($, on) => {
+test('the latest reply always has the row under it, an older one while pointed at', async ($, on) => {
   const t = await session($, on)
   await t.turn('The first reply.', 'first')
   expect(await t.place('first', 'The first reply.')).toBe('always')
   expect(await t.buttons('first', 'The first reply.')).toEqual([REST])
-  // While the next turn runs, what it writes before a tool call gets no button of its own.
+  // While the next turn runs, what it writes before a tool call gets no row of its own.
   t.row('Looking now.', 'interim')
   expect(await t.place('interim', 'Looking now.')).toBe('hover')
   expect(await t.place('first', 'The first reply.')).toBe('always')
@@ -94,22 +99,77 @@ test('the latest reply always has the button under it, an older one while pointe
   expect(await t.buttons('first', 'The first reply.')).toEqual([REST])
 })
 
-test('classic mode and a summary get no button', async ($, on) => {
+test('classic mode and a summary get no row', async ($, on) => {
   const t = await session($, on)
   await t.turn(OLD, 'last')
   expect(await t.buttons('last', OLD, {}, { ...SCREEN, isFullscreen: false })).toEqual([])
   expect(await t.buttons('last', OLD, { isSummary: true })).toEqual([])
 })
 
-test('a narrow terminal loses the shortcut first, then the words', async ($, on) => {
+test('a reply being read has the controls under its last row, without the pointer', async ($, on) => {
   const t = await session($, on)
-  const at = (columns: number) => t.buttons('old', OLD, {}, { ...SCREEN, columns })
-  expect(await at(37)).toEqual([REST])
-  expect(await at(36)).toEqual([' ııııı Vocal   Read aloud'])
-  expect(await at(26)).toEqual([' ııııı Vocal '])
+  t.row('Looking now.', 'early')
+  t.row('Found it.', 'late')
+  await $.turn.complete(answered('Looking now.\n\nFound it.'))
+  await until(() => t.sent('/reply').length === 1)
+  const id = t.sent('/reply')[0]!.body.reply.id
+  await t.turn(OLD, 'other')
+  await t.says('reading', id, '1.5')
+  expect(await t.place('late', 'Found it.')).toBe('while read')
+  expect(await t.place('early', 'Looking now.')).toBe('hover')
+  const late = await t.look('late', 'Found it.')
+  expect(late.buttons).toEqual(PLAYING)
+  expect(late.texts[0]).toBe('1.5× ')
+  expect(late.texts.slice(1)).toEqual([
+    'Pause  Option+R', 'Back  Option+[', 'Next  Option+]', 'Slower  Option+-', 'Faster  Option+=', 'Stop  Option+X',
+  ])
+  expect(await t.buttons('other', OLD)).toEqual([REST])
+  // Paused, here or because another pane started to read.
+  await t.says('paused', id, '1.5')
+  const paused = await t.look('late', 'Found it.')
+  expect(paused.buttons).toEqual(icons('⏮', '⏵', '⏭', '−', '+', '⏹'))
+  expect(paused.texts[1]).toBe('Resume  Option+R')
+  // Done or stopped: back to hover only.
+  await t.says('idle')
+  expect(await t.place('late', 'Found it.')).toBe('hover')
+  expect(await t.buttons('late', 'Found it.')).toEqual([REST])
 })
 
-test('/clear leaves no button behind, and /resume puts it under the loaded conversation', async ($, on) => {
+test('each control does what its shortcut does, and pause sends the reply', async ($, on) => {
+  const t = await session($, on)
+  await t.turn(OLD, 'last')
+  const id = t.sent('/reply')[0]!.body.reply.id
+  await t.says('reading', id)
+  for (const key of ['back', 'forward', 'slower', 'faster', 'stop', 'play']) await t.press('last', OLD, key)
+  expect(t.sent('/press').map(request => request.body.command)).toEqual(['back', 'forward', 'slower', 'faster', 'stop'])
+  expect(t.sent('/press')[0]!.body.session).toBe(t.sent('/hello')[0]!.body.session)
+  expect(t.played().at(-1).id).toBe(id)
+  t.state.running = 0
+  await t.press('last', OLD, 'stop')
+  expect(t.state.toasts).toEqual(['Vocal is not answering. Run /vocal-check to see why.'])
+})
+
+test('a narrow terminal loses whole things from the right, never pause and stop', async ($, on) => {
+  const t = await session($, on)
+  t.state.keys = { ...t.state.keys, stop: 'none' }
+  await t.turn(OLD, 'last')
+  const at = (columns: number) => t.look('last', OLD, {}, { ...SCREEN, columns })
+  expect((await at(28)).buttons).toEqual([REST])
+  expect((await at(27)).buttons).toEqual([' Vocal   ⏵ Speak'])
+  expect((await at(17)).buttons).toEqual([' Vocal '])
+  // Twice: the request already waiting was answered with the keys as they were.
+  await t.says('reading', t.sent('/reply')[0]!.body.reply.id)
+  await t.says('paused', t.sent('/reply')[0]!.body.reply.id)
+  await t.says('reading', t.sent('/reply')[0]!.body.reply.id)
+  // The widest thing said of a control is 16 columns; one without a key has only its name.
+  expect((await at(64)).texts).toContain('Stop')
+  expect((await at(63)).texts).toEqual([' 1×  '])
+  expect((await at(44)).buttons).toEqual(PLAYING)
+  expect((await at(43)).buttons).toEqual(icons('⏮', '⏸', '⏭', '⏹'))
+  expect((await at(28)).buttons).toEqual(icons('⏸', '⏹'))
+})
+
+test('/clear leaves no row behind, and /resume puts it under the loaded conversation', async ($, on) => {
   const t = await session($, on)
   await t.turn(OLD, 'last')
   t.state.rows.length = 0
@@ -150,7 +210,7 @@ test("the latest reply's words are used again", async ($, on) => {
   expect(t.played()[0].id).toBe(t.sent('/reply')[0]!.body.reply.id)
 })
 
-test('each row of the reply being read says pause, then resume, and the others read aloud', async ($, on) => {
+test('a press on a row of the reply being read acts on that reading, on another reads it', async ($, on) => {
   const t = await session($, on)
   t.row('Looking now.', 'early')
   t.row('Found it.', 'late')
@@ -159,17 +219,8 @@ test('each row of the reply being read says pause, then resume, and the others r
   await until(() => t.sent('/reply').length === 1)
   const id = t.sent('/reply')[0]!.body.reply.id
   await t.says('reading', id)
-  // Padded, so that the shortcut stays where it is.
-  const reading = ' ıl|lı Vocal   Pause       Option+R'
-  expect(await t.buttons('early', 'Looking now.')).toEqual([reading])
-  expect(await t.buttons('late', 'Found it.')).toEqual([reading])
-  expect(await t.buttons('other', OLD)).toEqual([REST])
-  // A press on any row of it acts on that reading.
   await t.press('early', 'Looking now.')
   expect(t.played().at(-1).id).toBe(id)
-  await t.says('paused', id)
-  expect(await t.buttons('late', 'Found it.')).toEqual([' ııııı Vocal   Resume      Option+R'])
-  // A row that is not in it is read on its own.
   await t.press('other', OLD)
   expect(t.played().at(-1).id).not.toBe(id)
   expect(t.state.asked.at(-1)!.prompt).toBe(wording(OLD).prompt)

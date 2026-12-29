@@ -17,7 +17,7 @@ type $ = EngineInterface
  * helper/Sources/vocal/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 7
+export const PROGRAM = 6
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -26,11 +26,13 @@ export type Reply = { id: string; finishedAt: number; segments: Segment[] }
 export type Focus = 'focused' | 'blurred' | 'unknown'
 export type Settings = { speed: number; keys: Record<string, string> }
 
-/** What the program says about this session's reading. */
+/** What the program says about this session's reading, and about its shortcuts. */
 export type Reading = {
   state: 'idle' | 'reading' | 'paused'
   replyId?: string
   segmentId?: string
+  speed?: number
+  keys?: Record<string, string>
 }
 
 export type Status = {
@@ -178,18 +180,15 @@ export async function stop($: $) {
   }
 }
 
-/** The read shortcut in words, for the button under a reply; empty when there is none. */
-const keyName = (keys = 'none') => (keys === 'none' ? '' : keys)
+/** As the program last said them, in words. */
+let shortcuts: Record<string, string> = {}
 
-/** As the program last said it. */
-let readKey = ''
-
-/** Puts the key where replies are drawn from. /clear and /resume empty that, so it is put again after them. */
-export async function shareReadKey($: $, value = readKey) {
-  readKey = value
-  const { value: shown } = await $.state.get({ plugin: 'vocal', key: 'readKey' })
+/** Puts the shortcuts where replies are drawn from. /clear and /resume empty that, so they are put again after them. */
+export async function shareKeys($: $, keys = shortcuts) {
+  shortcuts = keys
+  const { value: shown } = await $.state.get({ plugin: 'vocal', key: 'keys' })
   // A write draws every reply again, so only a change is written.
-  if (value !== shown) await $.state.set({ plugin: 'vocal', key: 'readKey' }, value)
+  if (JSON.stringify(keys) !== JSON.stringify(shown ?? {})) await $.state.set({ plugin: 'vocal', key: 'keys' }, keys)
 }
 
 /** Introduces the session, with everything a program that just started needs. */
@@ -210,7 +209,7 @@ export async function hello($: $): Promise<Status> {
   if (answer.status !== 200) throw new Error(`the program answered ${answer.status}`)
   greeted = true
   const status = answer.body as Status
-  await shareReadKey($, keyName(status.keys.toggle))
+  await shareKeys($, status.keys)
   for (const problem of status.problems) say($, problem)
   // What changed while the hello was on its way.
   const now = latest ? replies.get(latest) : undefined
@@ -257,8 +256,9 @@ export async function connect($: $, wanted: (asked: string) => void) {
         greeted = false
       } else {
         seen = answer.body.seen
-        const { state: doing, replyId, segmentId } = answer.body
-        reading = { state: doing, replyId, segmentId }
+        const { state: doing, replyId, segmentId, speed, keys } = answer.body
+        reading = { state: doing, replyId, segmentId, keys, ...(speed ? { speed: Number(speed) } : {}) }
+        await shareKeys($, keys)
         await follow($, reading)
         // The read key was pressed here and the program has no reply to read.
         const asked = answer.body.wanted as string | undefined
@@ -271,7 +271,7 @@ export async function connect($: $, wanted: (asked: string) => void) {
     } catch {
       if (ended) break
       greeted = false
-      reading = { state: 'idle' }
+      reading = { state: 'idle', keys: reading.keys }
       await follow($, reading)
       failures += 1
       try {
@@ -323,6 +323,12 @@ export async function finished($: $, reply: Reply, asked?: string) {
 export async function play($: $, reply: Reply) {
   keep(reply)
   return (await tell($, '/play', { reply })) !== undefined
+}
+
+/** A control under a reply does what its shortcut does. False when it could not be told. */
+export async function pressKey($: $, command: string) {
+  const answer = await tell($, '/press', { command })
+  return answer !== undefined && answer.known !== false
 }
 
 /** The conversation holds no reply to give. */
@@ -442,7 +448,7 @@ function progress($: $, text?: string) {
 
 /** What setup says about how it ended. */
 function outcome({ state, detail }: Status['voice'], keys: Status['keys']) {
-  const press = `press ${keyName(keys.toggle)} to hear the last reply.`
+  const press = `press ${keys.toggle} to hear the last reply.`
   if (state === 'ready') return `Vocal is ready: ${press}`
   const works = `Vocal works with your Mac's own voice: ${press}`
   if (state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
@@ -510,7 +516,7 @@ export async function setup($: $): Promise<string> {
     void followVoice($, voice, keys).catch(() => {})
     return (
       `Setting up the better voice. Keep working: a message here says when it is ready. ` +
-      `Until then, press ${keyName(keys.toggle)} to hear the last reply in your Mac's own voice.`
+      `Until then, press ${keys.toggle} to hear the last reply in your Mac's own voice.`
     )
   } catch {
     return 'Vocal is installed but the program is not answering. Run /vocal-check to see why.'

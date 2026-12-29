@@ -3,7 +3,7 @@
 
 import type { EngineInterface, Register } from 'claude-code'
 
-import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, shareReadKey, userSent } from './helper'
+import { check, configure, connect, finished, focusChanged, forget, goodbye, nothingToRead, setup, shareKeys, userSent } from './helper'
 import { assistantRows } from './highlight'
 import { cancel, deliver, readRow, report } from './relay'
 import { forgetLatest, markLatest, registerRows } from './rows'
@@ -18,9 +18,9 @@ async function readEarlier($: EngineInterface, asked: string) {
   await readRow($, row, reply => finished($, reply, asked))
 }
 
-/** The button under the last reply, with the key it names. */
+/** The row under the last reply, with the shortcuts it names. */
 async function showLatest($: EngineInterface) {
-  await shareReadKey($)
+  await shareKeys($)
   await markLatest($)
 }
 

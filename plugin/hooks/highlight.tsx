@@ -31,7 +31,7 @@ export type Mark = {
 }
 
 /** What a row of the reply being read is drawn from. */
-export type Heard = { isPaused: boolean; mark: Mark | null }
+export type Heard = { isPaused: boolean; isEnd: boolean; speed: number; mark: Mark | null }
 
 /** A block of a reply's text in the transcript, and where it starts in the reply. */
 export type Row = { id: string; text: string; at: number }
@@ -177,7 +177,8 @@ export async function follow($: $, reading: Reading) {
         const from = span ? Math.max(0, span.start - row.at) : 0
         const to = span ? Math.min(row.text.length, span.end - row.at) : 0
         const mark = to > from ? { text: row.text, from, to, ...colors, links } : null
-        next.push({ id: row.id, value: { isPaused: reading.state === 'paused', mark } })
+        const isEnd = row === reply.rows[reply.rows.length - 1]
+        next.push({ id: row.id, value: { isPaused: reading.state === 'paused', isEnd, speed: reading.speed ?? 1, mark } })
       }
     }
     // A write draws the message again, so only a change is written. The

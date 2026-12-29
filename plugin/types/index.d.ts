@@ -3,19 +3,21 @@ declare module 'claude-code' {
     'vocal': {
       /**
        * What a row of the reply being read is drawn from: whether the reading is
-       * paused, and the part to mark, which is the message's stored text, the
+       * paused, whether it is the reply's last row, the speed, and the part to mark, which is the message's stored text, the
        * part heard as offsets into it, the color behind that part, the color of
        * the bar beside a block, and whether the terminal draws links. Null for
        * every other row.
        */
       heard: StateFamily<{
         isPaused: boolean
+        isEnd: boolean
+        speed: number
         mark: { text: string; from: number; to: number; tint: string; side: string; links: boolean } | null
       } | null>
-      /** True for the row of the last finished reply, which keeps its button. */
+      /** True for the row of the last finished reply, which always has the row under it. */
       latest: StateFamily<boolean>
-      /** The read shortcut in words, empty when there is none. */
-      readKey: string
+      /** The shortcuts in words, by command; `none` for a command without one. */
+      keys: Record<string, string>
     }
   }
 }

@@ -35,9 +35,7 @@ The shortcuts work in any app. With several Claude Code tabs open, Option+R read
 
 Nothing is read until you ask for it.
 
-A bar under the prompt does what the shortcuts do, for that session. It shows the play button and its shortcut and, while a reply is being read or is paused, the other controls and the speed. `hide` removes it from every session, and `/vocal-bar` brings it back.
-
-In fullscreen mode (`/tui fullscreen`), the sentence being read is highlighted, the bar can be clicked, and pointing at any reply, old or new, shows a `Read aloud` button under it, which pauses and resumes the reply being read. If the end of a long reply is scrolled out of view, the button also shows above the reply. In the other display mode the bar only shows the shortcuts.
+In fullscreen mode (`/tui fullscreen`), a yellow **Vocal** row sits under the last reply, and under an older one while you point at it. Press `⏵ Speak` to hear that reply; while it is read the row holds the player controls, each showing its name and shortcut when you point at it, and the sentence being read is highlighted. In the other display mode there is no row, so use the shortcuts.
 
 You can change the shortcuts and the starting speed with `/plugin`, in the settings of Vocal. `/vocal-check` shows what is working and what is missing.
 
