@@ -18,7 +18,7 @@ type $ = EngineInterface
  * helper/Sources/speak-helper/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 3
+export const PROGRAM = 4
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
@@ -201,12 +201,13 @@ async function status($: $): Promise<Status> {
  * Keeps the session connected for as long as it is open. Runs in the
  * background: nothing waits for it.
  */
-export async function connect($: $) {
+export async function connect($: $, wanted: (asked: string) => void) {
   if (running) return
   running = true
   if (!me) me = `${await $.session.id()}-${await $.clock.now()}-${Math.floor(Math.random() * 1e9)}`
   let seen = ''
   let failures = 0
+  let lastAsked = ''
   while (!ended) {
     try {
       const state = await installed($)
@@ -226,6 +227,8 @@ export async function connect($: $) {
       if (!greeted) {
         await hello($)
         seen = ''
+        // A program that just started numbers its requests from the beginning.
+        lastAsked = ''
       }
       const answer = await post($, '/watch', { seen }, 40000)
       if (answer.status !== 200 || answer.body.known === false) {
@@ -234,6 +237,12 @@ export async function connect($: $) {
         seen = answer.body.seen
         reading = { state: answer.body.state, replyId: answer.body.replyId, segmentId: answer.body.segmentId }
         await follow($, reading)
+        // The read key was pressed here and the program has no reply to read.
+        const asked = answer.body.wanted as string | undefined
+        if (asked && asked !== lastAsked) {
+          lastAsked = asked
+          wanted(asked)
+        }
       }
       failures = 0
     } catch {
@@ -268,9 +277,23 @@ export async function userSent($: $, at: number, discard: boolean) {
   await tell($, '/prompt', { at, discard })
 }
 
+/** Replies the program asked for, which it starts reading as they arrive. */
+const asks = new Map<string, string>()
+
+export function answers(replyId: string, asked: string) {
+  asks.set(replyId, asked)
+}
+
 export async function finished($: $, reply: Reply) {
   latest = reply
-  await tell($, '/reply', { reply })
+  const asked = asks.get(reply.id)
+  asks.delete(reply.id)
+  await tell($, '/reply', { reply, ...(asked ? { asked } : {}) })
+}
+
+/** The conversation holds no reply to give. */
+export async function nothingToRead($: $, asked: string) {
+  await tell($, '/reply', { asked })
 }
 
 /** Whether anyone could hear a reply from this session. */

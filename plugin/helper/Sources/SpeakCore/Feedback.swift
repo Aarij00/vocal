@@ -26,7 +26,7 @@ public enum LabelContent: Equatable, Sendable {
         case .stopped: self = .symbol("stop.fill")
         case .back: self = .symbol("backward.fill")
         case .forward: self = .symbol("forward.fill")
-        case .nothingToRead: self = .symbol("speaker.slash.fill")
+        case .nothingToRead: self = .symbol("text.badge.xmark")
         case let .speed(rate, faster): self = .text(Self.speed(rate, faster: faster))
         }
     }

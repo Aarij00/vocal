@@ -8,7 +8,7 @@
 // Only the message being read holds a mark, so only it is drawn again, and only
 // when the segment changes.
 
-import type { Color, Elements as BySurface, EngineInterface, On, RenderElement } from 'claude-code'
+import type { Color, Elements as BySurface, EngineInterface, On, RenderElement, SessionMessage } from 'claude-code'
 
 import type { Reading } from './helper'
 import { blockParts, type Line, type Part, type Run } from './markdown'
@@ -32,12 +32,10 @@ export type Mark = {
 type Row = { id: string; text: string; at: number }
 type Tracked = { rows: Row[]; segments: Map<string, { start: number; end: number }> }
 
-/** Enough for any turn, and for the replies that could still be being read. */
-const ROWS = 200
+/** Enough for the replies that could still be being read. */
 const REPLIES = 20
-
-/** The assistant's text rows as they entered the transcript, oldest first. */
-const rows: { id: string; text: string }[] = []
+/** How far back a reply's rows are looked for: any turn's last words are there. */
+const ROWS = 200
 const replies = new Map<string, Tracked>()
 /** The rows that hold a mark now, and what each holds. */
 let marked = new Map<string, string>()
@@ -48,11 +46,19 @@ let heard: Reading = { state: 'idle' }
 /** Classic mode cannot draw again what it has printed. */
 let isClassic = false
 
+/** The assistant's rows with text, oldest first. */
+export async function assistantRows($: $): Promise<{ id: string; text: string }[]> {
+  const found = (await $.session.messages({ last: ROWS })) as SessionMessage[]
+  return found.flatMap(row =>
+    row.role === 'assistant' && row.uuid && row.text.trim() ? [{ id: row.uuid, text: row.text }] : [],
+  )
+}
+
 /**
  * The transcript rows a reply is made of: the latest ones that, one before the
  * other, end the answer. A turn's answer can span several.
  */
-function rowsOf(answer: string): Row[] {
+function rowsOf(rows: readonly { id: string; text: string }[], answer: string): Row[] {
   const found: Row[] = []
   let end = answer.length
   for (let i = rows.length - 1; i >= 0; i--) {
@@ -72,9 +78,11 @@ function rowsOf(answer: string): Row[] {
 }
 
 /** Remembers where a reply is on screen and where its segments are in it. */
-export function track(replyId: string, answer: string, segments: readonly Segment[]) {
+export async function track($: $, replyId: string, answer: string, segments: readonly Segment[]) {
+  // Without its rows a reply is still read, only not highlighted.
+  const rows = await assistantRows($).catch(() => [])
   replies.set(replyId, {
-    rows: rowsOf(answer),
+    rows: rowsOf(rows, answer),
     segments: new Map(segments.map(({ id, start, end }) => [id, { start, end }])),
   })
   for (const id of replies.keys()) {
@@ -92,7 +100,6 @@ export function moved(replyId: string, segments: readonly Segment[]) {
 
 /** The conversation is gone. */
 export function forgetReplies() {
-  rows.length = 0
   replies.clear()
   marked = new Map()
 }
@@ -271,19 +278,8 @@ export function drawMarked(elements: Elements, text: string, isFirstOfReply: boo
   )
 }
 
-/** Registers the drawing and what it needs to know about the transcript. */
+/** Registers the drawing. */
 export function registerHighlight(on: On) {
-  on('session.append', async ($, e, next) => {
-    if (e.agentId === undefined && e.message.role === 'assistant') {
-      for (const block of e.message.content) {
-        if (block.type !== 'text' || !String(block.text).trim()) continue
-        rows.push({ id: e.uuid, text: String(block.text) })
-        if (rows.length > ROWS) rows.shift()
-      }
-    }
-    return next(e)
-  }).catch(($, e, next) => next(e))
-
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (e.surface !== 'terminal' || e.props.isSummary) return next(e)
     // Read even where nothing is drawn, so that a change of display mode is heard of.

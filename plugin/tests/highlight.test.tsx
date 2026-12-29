@@ -11,7 +11,6 @@ async function reading($: any, on: any, reply: string, options: { theme?: string
   const fake = world(on, options.terminal ? { terminal: options.terminal } : {})
   const ids: string[] = []
   on('config.list', () => ({ value: [{ key: 'theme', value: options.theme ?? 'dark' }] }))
-  on('session.append', ($: any, e: any, next: any) => next(e))
   on('ui.render', { component: 'AssistantMessage' }, ($: any, e: any) => {
     const { Markdown } = $.ui.resolve(e)
     return <Markdown key="own" text={e.props.text} />
@@ -22,9 +21,8 @@ async function reading($: any, on: any, reply: string, options: { theme?: string
   /** A turn that ends with `text`. Gives the message's row and the reply's id. */
   async function turn(text: string) {
     const before = fake.sent('/reply').length
-    // The kit gives an appended row no id, so the test names it, as a session does.
     const uuid = `row-${ids.push(text)}`
-    await $.session.append({ uuid, message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text }] } })
+    fake.state.rows.push({ role: 'assistant', text, uuid, toolUses: [] })
     await $.turn.complete(answered(text))
     await until(() => fake.sent('/reply').length > before)
     return { row: uuid, replyId: fake.sent('/reply')[before]!.body.reply.id as string }
@@ -244,8 +242,8 @@ test('the ANSI themes get a color of their own', async ($, on) => {
 test('a turn that wrote in two blocks marks the block being read', async ($, on) => {
   const t = await reading($, on, TWO)
   // What the turn wrote before a tool call, and after it.
-  await $.session.append({ uuid: 'early', message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text: 'Looking now.' }] } } as any)
-  await $.session.append({ uuid: 'late', message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text: 'Found it.' }] } } as any)
+  t.state.rows.push({ role: 'assistant', text: 'Looking now.', uuid: 'early', toolUses: [] })
+  t.state.rows.push({ role: 'assistant', text: 'Found it.', uuid: 'late', toolUses: [] })
   await $.turn.complete(answered('Looking now.\n\nFound it.'))
   await until(() => t.sent('/reply').length === 2)
   const replyId = t.sent('/reply')[1]!.body.reply.id

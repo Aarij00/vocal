@@ -227,10 +227,76 @@ final class Fixture {
         #expect(await segmentId() == "s0")
     }
 
+    /// What a session is told it is wanted for, if anything.
+    private func wanted(_ f: Fixture, _ session: String) async -> String? {
+        let client = f.watch(session, seen: "")
+        defer { client.drop() }
+        return await client.answer()?.body["wanted"] as? String
+    }
+
+    @Test func theReadKeyAsksASessionWithNoReplyForOneAndReadsIt() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        #expect(await wanted(f, "a") == nil)
+        f.service.press(.toggle)
+        let number = try #require(await wanted(f, "a"))
+        // A second press while waiting asks for nothing more.
+        f.service.press(.toggle)
+        #expect(await wanted(f, "a") == number)
+        _ = await f.post("/reply", ["session": "a", "asked": number, "reply": f.reply("r1", first)])
+        f.h.run(0.2)
+        #expect(f.h.player.state(of: "a") == .reading)
+        #expect(f.h.voice.texts == [first])
+        #expect(await wanted(f, "a") == nil)
+    }
+
+    @Test func withNothingInTheConversationTheAnswerIsTheNothingToReadSound() async throws {
+        let f = try Fixture(testControl: true)
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        f.service.press(.toggle)
+        #expect(await f.post("/test/state")?.body["alerts"] as? Int == 0)
+        let number = try #require(await wanted(f, "a"))
+        _ = await f.post("/reply", ["session": "a", "asked": number])
+        #expect(await f.post("/test/state")?.body["alerts"] as? Int == 1)
+        #expect(f.h.player.state(of: "a") == .idle)
+    }
+
+    @Test func aReplyNobodyIsWaitingForDoesNotStartByItself() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        f.service.press(.toggle)
+        let number = try #require(await wanted(f, "a"))
+        f.clock.time += 11
+        _ = await f.post("/reply", ["session": "a", "asked": number, "reply": f.reply("r1", first)])
+        #expect(f.h.player.state(of: "a") == .idle)
+        // It is held like any other, and read on the next press.
+        f.service.press(.toggle)
+        #expect(f.h.player.state(of: "a") == .reading)
+    }
+
+    @Test func aNewMessageEndsTheWait() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1])
+        f.service.press(.toggle)
+        let number = try #require(await wanted(f, "a"))
+        _ = await f.post("/prompt", ["session": "a", "at": 2, "discard": true])
+        _ = await f.post("/reply", ["session": "a", "asked": number, "reply": f.reply("r1", first)])
+        #expect(f.h.player.state(of: "a") == .idle)
+    }
+
+    @Test func withNoSessionInFocusAndNoReplyHeldTheNewestSessionIsAsked() async throws {
+        let f = try Fixture()
+        _ = await f.post("/hello", ["session": "b"])
+        _ = await f.post("/hello", ["session": "a"])
+        f.service.press(.toggle)
+        #expect(await wanted(f, "a") != nil)
+        #expect(await wanted(f, "b") == nil)
+    }
+
     @Test func aWatchHeldLongEnoughIsAnsweredAndTheSessionStays() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a"])
-        let client = f.watch("a", seen: "idle||")
+        let client = f.watch("a", seen: "idle|||")
         await f.settle()
         f.clock.time += 26
         f.service.tick()
@@ -244,10 +310,10 @@ final class Fixture {
     @Test func aDroppedConnectionEndsTheSession() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a", "focus": "focused", "at": 1, "reply": f.reply("r1", first)])
-        let client = f.watch("a", seen: "idle||")
+        let client = f.watch("a", seen: "idle|||")
         await f.settle()
         f.service.press(.toggle)
-        let second = f.watch("a", seen: "reading|r1|")
+        let second = f.watch("a", seen: "reading|r1||")
         await f.settle()
         client.drop()
         second.drop()
@@ -269,7 +335,7 @@ final class Fixture {
     @Test func theProgramExitsAfterTheIdleTimeWithNoSession() async throws {
         let f = try Fixture()
         _ = await f.post("/hello", ["session": "a"])
-        let client = f.watch("a", seen: "idle||")
+        let client = f.watch("a", seen: "idle|||")
         await f.settle()
         f.clock.time += 20
         f.service.tick()

@@ -3,8 +3,8 @@
 
 import type { EngineInterface, Register } from 'claude-code'
 
-import { check, configure, connect, finished, focusChanged, forget, goodbye, listening, setup, userSent } from './helper'
-import { registerHighlight, track } from './highlight'
+import { answers, check, configure, connect, finished, focusChanged, forget, goodbye, listening, nothingToRead, setup, userSent } from './helper'
+import { assistantRows, registerHighlight, track } from './highlight'
 import { withPending } from './replacements'
 import { cancelRewrites, rewrite, worthAsking } from './rewrite'
 import { toSegments } from './segments'
@@ -19,7 +19,7 @@ type Version = 'numbered' | 'simple'
  */
 async function deliver($: EngineInterface, id: string, finishedAt: number, answer: string, version: Version) {
   const segments = toSegments(answer)
-  track(id, answer, segments)
+  await track($, id, answer, segments)
   if (version === 'simple' && segments.length && (await listening($))) {
     await deliverSimple($, id, finishedAt, answer)
     return
@@ -28,6 +28,20 @@ async function deliver($: EngineInterface, id: string, finishedAt: number, answe
   const asking = (await listening($)) && worthAsking(answer, segments)
   await finished($, { id, finishedAt, segments: asking ? withPending(segments) : segments })
   if (asking) await rewrite($, id, answer, segments)
+}
+
+/**
+ * The read key was pressed and the program has no reply of this session, as
+ * after a resume: the latest one in the conversation is prepared, only now.
+ */
+async function readEarlier($: EngineInterface, asked: string, version: () => Version, remember: (answer: string) => void) {
+  const answer = (await assistantRows($)).at(-1)?.text
+  if (!answer) return nothingToRead($, asked)
+  const at = await $.clock.now()
+  const id = `e${asked}-${at}`
+  remember(answer)
+  answers(id, asked)
+  await deliver($, id, at, answer, version())
 }
 
 export const register: Register = (on, options) => {
@@ -62,7 +76,12 @@ export const register: Register = (on, options) => {
     if (e.isInteractive) {
       const { value } = await $.state.get({ plugin: 'engine', key: 'focus' })
       void focusChanged($, value ?? 'unknown', await $.clock.now()).catch(() => {})
-      void connect($).catch(() => {})
+      // A resumed session is the one the person just opened, though its
+      // terminal may not have said that it has the focus.
+      const resumed = (await assistantRows($).catch(() => [])).length > 0
+      if (resumed) await userSent($, await $.clock.now(), false).catch(() => {})
+      const remember = (answer: string) => (lastAnswer = answer)
+      void connect($, asked => void readEarlier($, asked, () => version, remember).catch(() => {})).catch(() => {})
     }
     return started
   }).catch(($, e, next) => next(e))

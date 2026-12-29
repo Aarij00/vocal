@@ -27,7 +27,16 @@ public final class Sessions {
         var alone: Double?
         /// The reply its reading was made from.
         var readingReply: String?
+        /// Its place in the order the sessions connected.
+        var order = 0
     }
+
+    /// The session the read key is waiting on for a reply, and since when.
+    private var asking: (id: Player.Owner, number: Int, since: Double)?
+    private var asked = 0
+    private var added = 0
+    /// How long a reply asked for is still read on arrival.
+    static let askTime = 10.0
 
     private let player: Player
     private let now: () -> Double
@@ -56,14 +65,42 @@ public final class Sessions {
     /// heard, or else the reply that finished most recently.
     public var unfocused: Player.Owner? {
         if let heard = player.lastHeard { return heard }
-        return sessions
+        let latest = sessions
             .filter { $0.value.reply?.segments.isEmpty == false }
-            .max { $0.value.reply!.finishedAt < $1.value.reply!.finishedAt }?.key
+            .max { $0.value.reply!.finishedAt < $1.value.reply!.finishedAt }
+        // With none held, the session opened last may have one from before.
+        return latest?.key ?? sessions.filter { $0.value.reply == nil }.max { $0.value.order < $1.value.order }?.key
+    }
+
+    /// Asks a session that has sent no reply for its latest one. False when it
+    /// has one here, so there is nothing to ask for.
+    public func ask(_ id: Player.Owner) -> Bool {
+        guard let session = sessions[id], session.reply == nil else { return false }
+        // Pressed again while waiting: one request is enough.
+        if wanted(of: id) != nil { return true }
+        asked += 1
+        asking = (id, asked, now())
+        return true
+    }
+
+    /// The number of the request a session has not answered yet.
+    public func wanted(of id: Player.Owner) -> String? {
+        guard let asking, asking.id == id, now() - asking.since < Self.askTime else { return nil }
+        return String(asking.number)
+    }
+
+    /// The session answered. False when nobody is waiting for that any more.
+    public func answered(_ number: String, by id: Player.Owner) -> Bool {
+        guard wanted(of: id) == number else { return false }
+        asking = nil
+        return true
     }
 
     /// Adds a session, or updates one that says hello again.
     public func add(_ id: Player.Owner) {
-        if sessions[id] == nil { sessions[id] = Session(alone: now()) }
+        guard sessions[id] == nil else { return }
+        added += 1
+        sessions[id] = Session(alone: now(), order: added)
     }
 
     public func setReply(_ reply: Reply, for id: Player.Owner) {
@@ -91,11 +128,13 @@ public final class Sessions {
     /// message also discards its paused reading.
     public func userSent(at time: Double, in id: Player.Owner, discard: Bool) {
         setFocus(true, at: time, for: id)
+        if discard, asking?.id == id { asking = nil }
         if discard, player.state(of: id) == .paused { player.stop(id) }
     }
 
     /// The conversation was cleared: there is no last reply any more.
     public func forgetReply(of id: Player.Owner) {
+        if asking?.id == id { asking = nil }
         sessions[id]?.reply = nil
         if player.state(of: id) == .paused { player.stop(id) }
     }

@@ -62,6 +62,7 @@ public final class Controls {
     private let shortcuts: ShortcutRegistry
     private let reply: (Player.Owner) -> [Segment]
     private let alert: () -> Void
+    private let ask: (Player.Owner) -> Bool
     private let log: (String) -> Void
     private var registered: Set<Command> = []
     private let unfocused: () -> Player.Owner?
@@ -81,8 +82,10 @@ public final class Controls {
         reply: @escaping (Player.Owner) -> [Segment],
         alert: @escaping () -> Void,
         log: @escaping (String) -> Void,
-        unfocused: @escaping () -> Player.Owner? = { nil }
+        unfocused: @escaping () -> Player.Owner? = { nil },
+        ask: @escaping (Player.Owner) -> Bool = { _ in false }
     ) {
+        self.ask = ask
         self.unfocused = unfocused
         self.player = player
         self.shortcuts = shortcuts
@@ -178,6 +181,12 @@ public final class Controls {
         }
     }
 
+    /// Says that the read key found nothing, when that is only known later.
+    public func nothingToRead() {
+        alert()
+        onOutcome?(.nothingToRead)
+    }
+
     private func toggle(_ owner: Player.Owner) -> Outcome? {
         let before = player.state(of: owner)
         switch before {
@@ -186,6 +195,8 @@ public final class Controls {
         case .idle:
             let segments = reply(owner)
             if segments.isEmpty {
+                // Its session may still have one to give, which starts when it arrives.
+                if ask(owner) { return nil }
                 alert()
                 return .nothingToRead
             }

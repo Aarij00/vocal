@@ -4,7 +4,7 @@ import SpeakCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 3
+let programVersion = 4
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -38,6 +38,8 @@ struct Message: Decodable {
     var at: Double?
     var discard: Bool?
     var reply: Answer?
+    /// The number of the request for a reply that this one answers.
+    var asked: String?
     var replyId: String?
     var segmentId: String?
     var through: String?
@@ -125,7 +127,12 @@ final class Service {
                 alert()
             },
             log: { print($0) },
-            unfocused: { [unowned self] in sessions.unfocused }
+            unfocused: { [unowned self] in sessions.unfocused },
+            ask: { [unowned self] in
+                guard sessions.ask($0) else { return false }
+                changed()
+                return true
+            }
         )
         controls.onChange = { [weak self] in
             self?.onChange?()
@@ -166,11 +173,12 @@ final class Service {
             result["replyId"] = sessions.readingReply(id)
             result["segmentId"] = heard[id]
         }
+        result["wanted"] = sessions.wanted(of: id)
         return result
     }
 
     private func key(_ snapshot: [String: String]) -> String {
-        ["state", "replyId", "segmentId"].map { snapshot[$0] ?? "" }.joined(separator: "|")
+        ["state", "replyId", "segmentId", "wanted"].map { snapshot[$0] ?? "" }.joined(separator: "|")
     }
 
     private var notifying = false
@@ -288,7 +296,16 @@ final class Service {
         case "/prompt":
             sessions.userSent(at: message.at ?? 0, in: id, discard: message.discard ?? false)
         case "/reply":
-            if let answer = message.reply { sessions.setReply(answer.reply, for: id) }
+            let reply = message.reply?.reply
+            if let reply { sessions.setReply(reply, for: id) }
+            // The one the read key asked for is read as soon as it is here.
+            if let asked = message.asked, sessions.answered(asked, by: id) {
+                if reply?.segments.isEmpty == false {
+                    controls.handle(.toggle, focused: id)
+                } else {
+                    controls.nothingToRead()
+                }
+            }
         case "/replace":
             guard let segmentId = message.segmentId, let pieces = message.segments,
                   let replyId = message.replyId

@@ -29,6 +29,8 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     model: { text: 'NONE' } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     /** What the program says to a replacement. */
     taken: true,
+    /** The conversation's rows. */
+    rows: [] as { role: 'user' | 'assistant'; text: string; uuid: string; toolUses: never[] }[],
     /** Requests that found no program, and what a look at the files then waits for. */
     refused: 0,
     hold: undefined as Promise<void> | undefined,
@@ -54,6 +56,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
   on('command.register', () => done(undefined))
   on('session.id', () => done('session-1'))
+  on('session.messages', () => done(state.rows))
   on('ui.log', (_: any, e: any) => (state.messages.push(e.text), done(undefined)))
   on('ui.toast', () => done(undefined))
   on('process.hookEnv', () => (state.hookEnvCalls++, done({ CLAUDE_PLUGIN_DATA: '/data' })))
