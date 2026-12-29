@@ -376,26 +376,21 @@ export async function listening($: $): Promise<boolean> {
 }
 
 /**
- * Puts `replacement` where a segment, or a run of them, was: here and in the
- * program. An empty one says that nothing is coming for the one segment given,
- * so it is read without waiting. False when the program left them as they are,
- * because one had started.
+ * Puts `replacement` where a segment was: here and in the program, which leaves
+ * it if it has started. An empty one says that nothing is coming for it, so it
+ * is read without waiting.
  */
-export async function replaceSegment($: $, replyId: string, originals: Segment[], replacement: Segment[]) {
-  const first = originals[0]!
-  const segments = replacement.length ? replacement : [{ ...first, pending: false }]
+export async function replaceSegment($: $, replyId: string, original: Segment, replacement: Segment[]) {
+  const segments = replacement.length ? replacement : [{ ...original, pending: false }]
   // Before the program has them, so that it never names a segment not yet known.
   moved(replyId, segments)
   // Kept current, for a program that has to be given the reply again.
   const reply = replies.get(replyId)
-  const at = reply ? reply.segments.findIndex(segment => segment.id === first.id) : -1
+  const at = reply ? reply.segments.findIndex(segment => segment.id === original.id) : -1
   if (reply && at >= 0) {
-    const rest = reply.segments.slice(at + originals.length)
-    keep({ ...reply, segments: [...reply.segments.slice(0, at), ...segments, ...rest] })
+    keep({ ...reply, segments: [...reply.segments.slice(0, at), ...segments, ...reply.segments.slice(at + 1)] })
   }
-  const through = originals.length > 1 ? originals[originals.length - 1]!.id : undefined
-  const answer = await tell($, '/replace', { replyId, segmentId: first.id, through, segments })
-  return answer?.replaced as boolean | undefined
+  await tell($, '/replace', { replyId, segmentId: original.id, segments })
 }
 
 function drop() {

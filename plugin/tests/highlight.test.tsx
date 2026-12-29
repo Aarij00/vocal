@@ -252,3 +252,54 @@ test('each of Haiku\'s sentences is marked where it says, a table as a whole', a
   await t.says('reading', 'h2', later.replyId)
   expect(seen(await t.draw(later.row, reply)).tinted).toBe('Should I raise the limit further?')
 })
+
+const UPLOAD = [
+  'The upload works now.',
+  '| File size | Status |\n|---|---|\n| 2 MB | Pass |\n| 50 MB | Slow |',
+  'I added a retry to the client.',
+  'The error message now names the file that failed.',
+  'Note: the 50 MB case passes, but it is close to the limit.',
+].join('\n\n')
+/** What Haiku says of it: "It passes." is about a row, and its words are all in the note. */
+const EARLY = 'The upload works now. It passes. It is marked slow. '
+const LATE = 'I added a retry to the client. The error message now names the file that failed.'
+
+test('a sentence that fits a part far below by chance is marked where it belongs', async ($, on) => {
+  const t = await reading($, on, 'An earlier reply.')
+  t.state.model = { text: EARLY + LATE }
+  const later = await t.turn(UPLOAD)
+  for (const id of ['h1', 'h2']) {
+    await t.says('reading', id, later.replyId)
+    const got = seen(await t.draw(later.row, UPLOAD))
+    expect(got.tinted).toBe('')
+    expect(got.barred[0]).toContain('| File size | Status |')
+  }
+  await t.says('reading', 'h3', later.replyId)
+  expect(seen(await t.draw(later.row, UPLOAD)).tinted).toBe('I added a retry to the client.')
+})
+
+test('the mark moves when the sentence being heard turns out to be elsewhere', async ($, on) => {
+  // The words are put in place in two goes, and the second waits for the first to be answered.
+  const t = await reading($, on, 'An earlier reply.')
+  let release = () => {}
+  t.state.replacing = new Promise<void>(resolve => (release = resolve))
+  t.state.model = { text: EARLY + LATE }
+  t.state.rows.push({ role: 'assistant', text: UPLOAD, uuid: 'upload', toolUses: [] })
+  const before = t.sent('/replace').length
+  await $.turn.complete(answered(UPLOAD))
+  await until(() => t.sent('/replace').length > before)
+  const replyId = t.sent('/reply')[1]!.body.reply.id as string
+  await t.says('reading', 'h1', replyId)
+  // All that is known so far points at the note.
+  expect(seen(await t.draw('upload', UPLOAD)).tinted).toContain('passes')
+
+  release()
+  await until(() => t.sent('/replace').length > before + 1)
+  await pause()
+  // The program has said nothing new, and no sentence it has is sent to it again.
+  const got = seen(await t.draw('upload', UPLOAD))
+  expect(got.tinted).toBe('')
+  expect(got.barred[0]).toContain('| File size | Status |')
+  const sent = t.sent('/replace').flatMap(request => request.body.segments.map((segment: any) => segment.id))
+  expect(sent.filter(id => id.startsWith('h'))).toEqual(['h0', 'h1', 'h2', 'h3', 'h4'])
+})

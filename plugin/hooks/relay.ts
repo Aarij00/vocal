@@ -7,7 +7,7 @@
 import type { EngineInterface, ModelCompleteResult } from 'claude-code'
 
 import { NOT_READY, WAIT, installed, isSettingUp, keep, listening, play, reading, replaceSegment, replyById, type Reply } from './helper'
-import { isOnRow, replyOfRow, rowsFor, track, type Row } from './highlight'
+import { correct, isOnRow, replyOfRow, rowsFor, track, type Row } from './highlight'
 import { transcript } from './place'
 import { wording } from './prompt'
 import { toSegments } from './segments'
@@ -90,11 +90,9 @@ export async function deliver(
 
 async function ask($: $, id: string, text: string, script: ReturnType<typeof transcript>, signal: AbortSignal) {
   const put = async (texts: string[], last: boolean) => {
-    const { replaces, tail, placed } = script.add(texts, last)
-    // Refused when any of the earlier ones is being read, and then only the
-    // pending one is replaced.
-    if (placed.length && (await replaceSegment($, id, [...placed, replaces], [...placed, ...tail])) !== false) return
-    await replaceSegment($, id, [replaces], tail)
+    const { replaces, tail, corrected } = script.add(texts, last)
+    if (corrected.length) void correct($, id, corrected)
+    await replaceSegment($, id, replaces, tail)
   }
 
   let problem: string | null = null
@@ -134,7 +132,7 @@ async function ask($: $, id: string, text: string, script: ReturnType<typeof tra
     problem ??= 'the answer was empty'
     const rest = script.rest()
     // With nothing left to read, the pending segment ends by itself.
-    if (rest.length) await replaceSegment($, id, [script.held], rest)
+    if (rest.length) await replaceSegment($, id, script.held, rest)
   }
   failure = problem
   if (problem) worded.delete(id)

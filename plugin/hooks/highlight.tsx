@@ -50,6 +50,8 @@ let colors: { tint: Color; side: Color } = PLAIN
 let links = false
 /** What the program last said. */
 let heard: Reading = { state: 'idle' }
+/** The drawing in progress. */
+let drawing: Promise<void> = Promise.resolve()
 /** Classic mode cannot draw again what it has printed. */
 export let isClassic = false
 
@@ -160,11 +162,33 @@ async function drawsLinks($: $): Promise<boolean> {
   }
 }
 
+/** One drawing at a time, or an earlier one could finish last and stay. */
+function inTurn(draw: () => Promise<void>): Promise<void> {
+  drawing = drawing.then(draw)
+  return drawing
+}
+
 /**
  * Moves the mark to what is being heard. Called each time the program says the
  * reading changed. Never rejects: the highlight must not disturb the reading.
  */
-export async function follow($: $, reading: Reading) {
+export function follow($: $, reading: Reading) {
+  return inTurn(() => redraw($, reading))
+}
+
+/**
+ * Notes better places for sentences the program already has, which only the
+ * plugin uses, and moves the mark if the one being heard is among them.
+ */
+export function correct($: $, replyId: string, segments: readonly Segment[]) {
+  moved(replyId, segments)
+  return inTurn(async () => {
+    if (heard.state === 'idle' || heard.replyId !== replyId) return
+    if (segments.some(segment => segment.id === heard.segmentId)) await redraw($, heard)
+  })
+}
+
+async function redraw($: $, reading: Reading) {
   try {
     const isNew = reading.state !== 'idle' && (heard.state === 'idle' || heard.replyId !== reading.replyId)
     heard = reading

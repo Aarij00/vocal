@@ -34,8 +34,9 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     voice: { name: 'Samantha', state: 'installing', detail: '' },
     /** Whether the program still waits for its voice, and so reads nothing. */
     settingUp: false,
-    /** What the program says to a replacement. */
+    /** What the program says to a replacement, and what it waits for before saying it. */
     taken: true,
+    replacing: undefined as Promise<void> | undefined,
     /** The conversation's rows. */
     rows: [] as { role: 'user' | 'assistant'; text: string; uuid: string; toolUses: never[] }[],
     /** Requests that found no program, and what a look at the files then waits for. */
@@ -119,7 +120,10 @@ export function world(on: any, options: { built?: boolean; version?: number; the
       if (body.seen === key()) await clock.sleep(25000)
       return answer(200, { known: true, seen: key(), keys, ...state.reading })
     }
-    if (route === '/replace') return answer(200, { known: true, replaced: state.taken })
+    if (route === '/replace') {
+      await state.replacing
+      return answer(200, { known: true, replaced: state.taken })
+    }
     if (route === '/play') return answer(200, { known: true, installing: state.settingUp })
     return answer(200, { known: true })
   })
