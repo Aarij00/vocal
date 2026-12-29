@@ -1,17 +1,11 @@
 {
-  "name": "speak",
-  "version": "0.2.0",
-  "description": "Press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
+  "name": "speak-it",
+  "version": "1.0.0",
+  "description": "Speak It: press a shortcut and hear the last reply of the Claude Code session in focus, read by a small program on your Mac.",
   "author": { "name": "Aarij Ashar" },
   "types": "./types/index.d.ts",
   "engines": { "claude-code": ">=2.1.358" },
   "userConfig": {
-    "voice": {
-      "type": "string",
-      "title": "Voice",
-      "description": "The name of a Mac voice, such as Samantha. Empty uses the system voice.",
-      "default": ""
-    },
     "speed": {
       "type": "number",
       "title": "Starting speed",

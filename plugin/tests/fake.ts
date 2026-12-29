@@ -26,7 +26,9 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     problems: [] as string[],
     /** The requests made to Haiku, and what it says to the next one. */
     asked: [] as { model: string; system: string; prompt: string; effort?: string; maxTokens?: number }[],
-    model: { text: 'NONE' } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
+    model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
+    toasts: [] as string[],
+    voice: { name: 'Samantha', state: 'installing', detail: '' },
     /** What the program says to a replacement. */
     taken: true,
     /** The conversation's rows. */
@@ -58,7 +60,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   on('session.id', () => done('session-1'))
   on('session.messages', () => done(state.rows))
   on('ui.log', (_: any, e: any) => (state.messages.push(e.text), done(undefined)))
-  on('ui.toast', () => done(undefined))
+  on('ui.toast', (_: any, e: any) => (state.toasts.push(e.text), done(undefined)))
   on('process.hookEnv', () => (state.hookEnvCalls++, done({ CLAUDE_PLUGIN_DATA: '/data' })))
   on('fs.exists', async () => {
     if (state.hold && state.refused) {
@@ -85,7 +87,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     return ran(0, argv.includes('--show-bin-path') ? '/data/build/release\n' : '')
   })
   on('http.fetch', async (_: any, e: any) => {
-    const route = e.url.replace('http://speak', '')
+    const route = e.url.replace('http://speak-it', '')
     const body = JSON.parse(e.init.body)
     if (!state.running) {
       state.refused++
@@ -100,7 +102,7 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     if (body.version !== state.running) return answer(409, { version: state.running })
     if (route === '/hello' || route === '/status') {
       const keys = { toggle: 'Option+R', stop: 'Option+X', back: 'Option+[', forward: 'Option+]', slower: 'Option+-', faster: 'Option+=' }
-      return answer(200, { version: PROGRAM, problems: state.problems, keys, voice: 'Samantha', speed: 1, sessions: 1 })
+      return answer(200, { version: PROGRAM, problems: state.problems, keys, voice: state.voice, speed: 1, sessions: 1 })
     }
     if (route === '/watch') {
       // Held, as the program holds it, until there is something else to say.

@@ -8,7 +8,6 @@
 import type { EngineInterface } from 'claude-code'
 
 import { follow, forgetReplies, moved } from './highlight'
-import { rewriteReport } from './replacements'
 import type { Segment } from './segments'
 
 type $ = EngineInterface
@@ -18,14 +17,14 @@ type $ = EngineInterface
  * helper/Sources/speak-helper/Service.swift, whenever people have to run setup
  * again to get a change.
  */
-export const PROGRAM = 4
+export const PROGRAM = 5
 
 /** The longest socket path macOS takes is 103 bytes. */
 const SOCKET_LIMIT = 103
 
 export type Reply = { id: string; finishedAt: number; segments: Segment[] }
 export type Focus = 'focused' | 'blurred' | 'unknown'
-export type Settings = { voice: string; speed: number; keys: Record<string, string> }
+export type Settings = { speed: number; keys: Record<string, string> }
 
 /** What the program says about this session's reading. */
 export type Reading = { state: 'idle' | 'reading' | 'paused'; replyId?: string; segmentId?: string }
@@ -34,7 +33,7 @@ export type Status = {
   version: number
   problems: string[]
   keys: Record<string, string>
-  voice: string
+  voice: { name: string; state: 'ready' | 'installing' | 'missing' | 'failed'; detail: string }
   speed: number
   sessions: number
 }
@@ -52,10 +51,20 @@ type Paths = {
 
 export type Installed = 'missing' | 'old' | 'ready' | 'newer'
 
-let settings: Settings = { voice: '', speed: 1, keys: {} }
+/** What to tell someone when the program cannot be used. */
+export const NOT_READY: Record<Exclude<Installed, 'ready'>, string> = {
+  missing: 'To have replies read aloud, run /speak-setup once.',
+  old: 'Speak It was updated. Run /speak-setup again to keep reading replies aloud.',
+  newer: 'Speak It was updated in another session. Restart this session to use it.',
+}
+
+let settings: Settings = { speed: 1, keys: {} }
 let paths: Paths | undefined
 let me = ''
-let latest: Reply | null = null
+/** Every reply prepared in this conversation, by id, kept current as its words arrive. */
+const replies = new Map<string, Reply>()
+/** The one a program that has just started is given. */
+let latest: string | undefined
 let focus: Focus = 'unknown'
 let focusAt = 0
 /** Whether the running program knows this session. */
@@ -81,7 +90,7 @@ export async function locate($: $): Promise<Paths> {
   if (paths) return paths
   // Set only by automated runs, which must not touch the real program, play
   // sound or take shortcuts.
-  const test = await $.env.get('CLAUDE_SPEAK_TEST_DIR')
+  const test = await $.env.get('SPEAK_IT_TEST_DIR')
   const home = (await $.env.get('HOME')) ?? ''
   if (!home) throw new Error('HOME is not set')
   let data = test ? `${test}/data` : ''
@@ -91,9 +100,9 @@ export async function locate($: $): Promise<Paths> {
     } catch {
       data = ''
     }
-    data ||= `${home}/Library/Application Support/claude-speak`
+    data ||= `${home}/Library/Application Support/speak-it`
   }
-  const run = test ? `${test}/run` : `${home}/.claude-speak`
+  const run = test ? `${test}/run` : `${home}/.speak-it`
   const socket = `${run}/speak.sock`
   if (new TextEncoder().encode(socket).length > SOCKET_LIMIT) {
     throw new Error(`the socket path is too long for macOS: ${socket}`)
@@ -102,7 +111,7 @@ export async function locate($: $): Promise<Paths> {
     data,
     run,
     socket,
-    program: `${data}/bin/speak-helper`,
+    program: `${data}/bin/speak-it`,
     options: test ? ['--mute', '--no-shortcuts', '--test-control'] : [],
   }
   return paths
@@ -123,7 +132,7 @@ export async function installed($: $): Promise<Installed> {
 /** Sends one request. Rejects when the program cannot be reached. */
 async function post($: $, route: string, body: Record<string, unknown> = {}, timeoutMs = 5000) {
   const { socket } = await locate($)
-  const response = await $.http.fetch(`http://speak${route}`, {
+  const response = await $.http.fetch(`http://speak-it${route}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version: PROGRAM, session: me, ...body }),
@@ -167,13 +176,13 @@ export async function stop($: $) {
 
 /** Introduces the session, with everything a program that just started needs. */
 export async function hello($: $): Promise<Status> {
-  const sent = latest
+  const sent = latest ? replies.get(latest) : undefined
   const sentFocusAt = focusAt
-  const answer = await post($, '/hello', { settings, focus, at: focusAt, reply: sent })
+  const answer = await post($, '/hello', { settings, focus, at: focusAt, reply: sent ?? null })
   if (answer.status === 409) {
     const theirs = Number(answer.body.version)
     if (theirs > PROGRAM) {
-      say($, 'A newer version of speak is running. Restart this session to use it.')
+      say($, 'A newer version of Speak It is running. Restart this session to use it.')
       throw new Error('newer program')
     }
     // An older program is still running: replace it with the one built for this plugin.
@@ -185,7 +194,8 @@ export async function hello($: $): Promise<Status> {
   const status = answer.body as Status
   for (const problem of status.problems) say($, problem)
   // What changed while the hello was on its way.
-  if (latest && latest !== sent) await tell($, '/reply', { reply: latest })
+  const now = latest ? replies.get(latest) : undefined
+  if (now && now !== sent) await tell($, '/reply', { reply: now })
   if (focusAt !== sentFocusAt && focus !== 'unknown') await tell($, '/focus', { focus, at: focusAt })
   return status
 }
@@ -213,14 +223,7 @@ export async function connect($: $, wanted: (asked: string) => void) {
       const state = await installed($)
       if (state !== 'ready') {
         greeted = false
-        say(
-          $,
-          state === 'missing'
-            ? 'To have replies read aloud, run /speak-setup once.'
-            : state === 'old'
-              ? 'speak was updated. Run /speak-setup again to keep reading replies aloud.'
-              : 'speak was updated in another session. Restart this session to use it.',
-        )
+        say($, NOT_READY[state])
         await $.clock.sleep(5000)
         continue
       }
@@ -277,18 +280,29 @@ export async function userSent($: $, at: number, discard: boolean) {
   await tell($, '/prompt', { at, discard })
 }
 
-/** Replies the program asked for, which it starts reading as they arrive. */
-const asks = new Map<string, string>()
-
-export function answers(replyId: string, asked: string) {
-  asks.set(replyId, asked)
+/** A reply is prepared. */
+export function keep(reply: Reply) {
+  replies.set(reply.id, reply)
 }
 
-export async function finished($: $, reply: Reply) {
-  latest = reply
-  const asked = asks.get(reply.id)
-  asks.delete(reply.id)
+export function replyById(id: string): Reply | undefined {
+  return replies.get(id)
+}
+
+/** The session's latest reply. `asked` numbers the program's request that it answers. */
+export async function finished($: $, reply: Reply, asked?: string) {
+  keep(reply)
+  latest = reply.id
   await tell($, '/reply', { reply, ...(asked ? { asked } : {}) })
+}
+
+/**
+ * Has the program read a reply now, or pause or resume it if it is already the
+ * reading. The latest reply stays what it was. False when it could not be told.
+ */
+export async function play($: $, reply: Reply) {
+  keep(reply)
+  return (await tell($, '/play', { reply })) !== undefined
 }
 
 /** The conversation holds no reply to give. */
@@ -313,33 +327,38 @@ export async function replaceSegment($: $, replyId: string, originals: Segment[]
   // Before the program has them, so that it never names a segment not yet known.
   moved(replyId, segments)
   // Kept current, for a program that has to be given the reply again.
-  if (latest?.id === replyId) {
-    const at = latest.segments.findIndex(segment => segment.id === first.id)
-    if (at >= 0) {
-      const rest = latest.segments.slice(at + originals.length)
-      latest = { ...latest, segments: [...latest.segments.slice(0, at), ...segments, ...rest] }
-    }
+  const reply = replies.get(replyId)
+  const at = reply ? reply.segments.findIndex(segment => segment.id === first.id) : -1
+  if (reply && at >= 0) {
+    const rest = reply.segments.slice(at + originals.length)
+    keep({ ...reply, segments: [...reply.segments.slice(0, at), ...segments, ...rest] })
   }
   const through = originals.length > 1 ? originals[originals.length - 1]!.id : undefined
   const answer = await tell($, '/replace', { replyId, segmentId: first.id, through, segments })
   return answer?.replaced as boolean | undefined
 }
 
+function drop() {
+  replies.clear()
+  latest = undefined
+  forgetReplies()
+}
+
 /** The conversation was cleared or swapped: there is no last reply. */
 export async function forget($: $) {
-  latest = null
-  forgetReplies()
+  drop()
   // Short, because a session that is ending waits only a moment for this.
   await tell($, '/forget', {}, 500)
 }
 
 export async function goodbye($: $) {
   ended = true
+  drop()
   await tell($, '/bye', {}, 500)
 }
 
 /** What works and what is missing. */
-export async function check($: $): Promise<string> {
+export async function check($: $, wording: string): Promise<string> {
   const lines: string[] = []
   const tools = await hasTools($)
   lines.push(`Apple developer tools: ${tools ? 'installed' : 'missing (run: xcode-select --install)'}`)
@@ -363,7 +382,8 @@ export async function check($: $): Promise<string> {
     lines.push(
       `Shortcuts: read/pause ${keys.toggle}, stop ${keys.stop}, back ${keys.back}, forward ${keys.forward}, slower ${keys.slower}, faster ${keys.faster}`,
     )
-    lines.push(`Voice: ${running.voice}. Speed: ${running.speed}x`)
+    const { name, state: voiceState, detail } = running.voice
+    lines.push(`Voice: ${name}, ${voiceState}${detail ? ` (${detail})` : ''}. Speed: ${running.speed}x`)
     for (const problem of running.problems) lines.push(`Problem: ${problem}`)
   } else {
     lines.push('Running: no')
@@ -373,7 +393,7 @@ export async function check($: $): Promise<string> {
       ? 'Focus: this terminal has not reported focus yet (switch to another window and back; in tmux, turn on focus-events)'
       : `Focus: this terminal reports it (now ${focus})`,
   )
-  lines.push(rewriteReport())
+  lines.push(wording)
   const { program, socket } = await locate($)
   lines.push(`Program file: ${program}`)
   lines.push(`Socket: ${socket}`)
@@ -397,23 +417,25 @@ export async function setup($: $): Promise<string> {
   }
   const { data, program } = await locate($)
   const build = [
-    '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'speak-helper',
+    '/usr/bin/xcrun', 'swift', 'build', '--configuration', 'release', '--product', 'speak-it',
     '--package-path', `${$.plugin.root}/helper`, '--scratch-path', `${data}/build`,
   ]
-  void $.ui.toast('Building the reader. This takes about a minute.', { timeoutMs: 60000 })
+  void $.ui.toast('Building Speak It. This takes about a minute.', { timeoutMs: 60000 })
   const built = await $.process.run(build, { timeoutMs: 600000 })
   if (built.exitCode !== 0) {
     const errors = `${built.stdout}\n${built.stderr}`.split('\n').filter(line => line.includes('error:'))
-    return `The reader did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
+    return `Speak It did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
   }
   const where = await $.process.run([...build, '--show-bin-path'], { timeoutMs: 60000 })
-  // Moved into place, because writing over a program that ran stops macOS from running it again.
+  // The program is moved into place, because writing over a program that ran
+  // stops macOS from running it again. Beside it go the files the program needs
+  // to download the better voice.
   const install = await $.process.run([
     '/bin/sh', '-c',
-    'mkdir -p "$1/bin" && cp "$2/speak-helper" "$1/bin/speak-helper.new" && mv -f "$1/bin/speak-helper.new" "$1/bin/speak-helper"',
-    'sh', data, where.stdout.trim(),
+    'mkdir -p "$1/bin" "$1/voice" && cp "$3/install.sh" "$3/worker.py" "$3/requirements.txt" "$1/voice/" && cp "$2/speak-it" "$1/bin/speak-it.new" && mv -f "$1/bin/speak-it.new" "$1/bin/speak-it"',
+    'sh', data, where.stdout.trim(), `${$.plugin.root}/kokoro`,
   ])
-  if (install.exitCode !== 0) return `The reader was built but could not be copied to ${program}.`
+  if (install.exitCode !== 0) return `Speak It was built but could not be copied to ${data}.`
   await $.fs.write(`${data}/installed.json`, JSON.stringify({ version: PROGRAM }))
   // Stopped only now, so that a session that restarts it gets the new one.
   await stop($)
@@ -423,9 +445,12 @@ export async function setup($: $): Promise<string> {
   told.clear()
   await start($)
   try {
-    const { keys } = await status($)
-    return `The reader is installed and running. Press ${keys.toggle} to hear the last reply.`
+    const { keys, voice } = await status($)
+    const works = `Speak It works now: press ${keys.toggle} to hear the last reply.`
+    if (voice.state === 'ready') return works
+    if (voice.state === 'failed') return `${works} The better voice could not be downloaded; /speak-check says why.`
+    return `${works} A better voice is downloading (about 220 MB) and will be used once it is there.`
   } catch {
-    return 'The reader is installed but did not start. Run /speak-check to see why.'
+    return 'Speak It is installed but did not start. Run /speak-check to see why.'
   }
 }

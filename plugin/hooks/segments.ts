@@ -7,7 +7,6 @@ export type Segment = {
   text: string // the words to speak now
   start: number // offsets into the original reply (UTF-16 units), end exclusive
   end: number
-  needsRewrite: boolean // true for tables and for code blocks of two or more lines
   pending?: boolean // set on what is sent while its rewrite is on the way
   fallback?: Segment[] // for a pending segment: read in its place if the words do not come
 }
@@ -177,7 +176,7 @@ export function toSegments(markdown: string): Segment[] {
   }
   flush()
 
-  return out.map((draft, n) => ({ id: `s${n}`, ...draft }))
+  return out.map((draft, n) => ({ id: `s${n}`, ...draft, text: normalize(draft.text) }))
 }
 
 // ---- Code and tables -------------------------------------------------------
@@ -191,7 +190,7 @@ function code(body: string[], start: number, end: number): Draft[] {
   const text = single
     ? lines[0]!.trim()
     : lines.filter(l => l.trim()).map(l => splitNames(l.trim())).join('\n')
-  return [{ kind: 'code', text, start, end, needsRewrite: !single }]
+  return [{ kind: 'code', text, start, end }]
 }
 
 // Splits a table row on pipes that are neither escaped nor inside inline code.
@@ -218,15 +217,6 @@ function cells(line: Line): Line[] {
 
 const sayCell = (cell: Line | undefined) => (cell ? plain(inline([{ ...cell, text: cell.text.trim() }])) : '')
 
-/** Every cell below the heading of a Markdown table, as it would be spoken. */
-export function tableCells(markdown: string): string[] {
-  // The first two lines are the heading and the line under it.
-  return markdown.split('\n').slice(2).flatMap(line => {
-    const text = line.replace(/\r$/, '').replace(QUOTE, '')
-    return cells({ text, at: 0 }).map(sayCell)
-  })
-}
-
 function table(header: Line[], rows: Line[][], start: number, end: number): Draft[] {
   const say = sayCell
   const stop = (text: string) => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
@@ -239,7 +229,7 @@ function table(header: Line[], rows: Line[][], start: number, end: number): Draf
     }
   }
   if (!rows.length) said.push(stop(names.filter(Boolean).join(', ')))
-  return [{ kind: 'table', text: said.join(' '), start, end, needsRewrite: true }]
+  return [{ kind: 'table', text: said.join(' '), start, end }]
 }
 
 // ---- Prose -----------------------------------------------------------------
@@ -267,7 +257,7 @@ function prose(block: Block): Draft[] {
         start = Math.min(start, ch.s)
         end = Math.max(end, ch.e)
       }
-      drafts.push({ kind: 'prose', text, start, end, needsRewrite: false })
+      drafts.push({ kind: 'prose', text, start, end })
     }
   }
   if (drafts.length) {
@@ -457,6 +447,28 @@ function shorten(chars: Ch[]): Ch[][] {
 }
 
 // ---- Words -----------------------------------------------------------------
+
+// A dollar amount, unless a magnitude follows it, as in "$5 million".
+const MONEY = /\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d\d))?(?![\d,]*\d|\.\d|[KMBkmb]\b| (?:thousand|million|billion))/g
+const TIME = /(?<!:)\b([01]?\d|2[0-3]):([0-5]\d)\b(?!:)(?=(\s*[AaPp]\.?[Mm]\b)?)/g
+const VERSION = /\bv(\d+(?:\.\d+)+)\b/g
+const SOURCE_FILE = /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+)\.(tsx|ts|jsx|js|py|md|sh|rs|go|yml)(?![\p{L}\p{N}_])/gu
+
+/** Writes out what a voice reads wrongly: money, times, versions and file names. */
+function normalize(text: string): string {
+  return text
+    .replace(MONEY, (_, whole: string, cents?: string) => {
+      const dollars = whole.replaceAll(',', '')
+      const said = `${dollars} dollar${dollars === '1' ? '' : 's'}`
+      return cents && cents !== '00' ? `${said} and ${Number(cents)} cent${Number(cents) === 1 ? '' : 's'}` : said
+    })
+    .replace(TIME, (_, hour: string, minute: string, half?: string) => {
+      if (minute === '00') return half ? hour : `${hour} o'clock`
+      return `${hour} ${minute[0] === '0' ? `oh ${minute[1]}` : minute}`
+    })
+    .replace(VERSION, (_, numbers: string) => `version ${numbers.replaceAll('.', ' point ')}`)
+    .replace(SOURCE_FILE, (_, name: string, kind: string) => `${name} dot ${kind.toUpperCase().split('').join(' ')}`)
+}
 
 function plain(chars: Ch[]): string {
   let text = shortenPaths(chars)

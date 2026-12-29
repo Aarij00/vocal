@@ -1,21 +1,8 @@
-// The simple version: Haiku is given the reply as it is, and what it says back
-// is what is read. The original is read only when Haiku fails or is late.
-//
-// This is one of two versions being compared. Deleting it takes this file, its
-// tests, its lines in register.tsx and `fallback` on a segment.
+// Puts Haiku's sentences in a reading as they arrive, each with the place in the
+// reply it says, which is what gets highlighted and what is read from if the
+// words stop coming.
 
-import type { EngineInterface } from 'claude-code'
-
-import { finished, replaceSegment } from './helper'
-import { recordRewrites, requestProblem } from './replacements'
-import { toSegments, type Segment } from './segments'
-
-export const SIMPLE_PROMPT = `You relay a coding agent's reply to the user by voice. The reply is between <reply> tags. The listener is hearing it instead of reading it, so what they hear has to make sense on its own.
-
-Pass the text on verbatim. You are not allowed to change the meaning or wording of anything the coding agent says, unless it would not make sense when read out loud the way it is written. Some examples are tables, code, stack traces and file names, but there may be more. In those cases, say it in a way the listener can understand, without changing its meaning.
-
-Do not leave anything out, add anything of your own, or answer the reply. Output only the words to be spoken.
-`
+import type { Segment } from './segments'
 
 // ---- Where each sentence is in the reply -------------------------------------
 // Only for showing it on screen: nothing here changes what is said or asked.
@@ -63,7 +50,7 @@ export function transcript(markdown: string, original: readonly Segment[]) {
     const rest = original.slice(from)
     return {
       id: `p${holds++}`, kind: 'prose', text: '', start: rest[0]?.start ?? markdown.length, end: markdown.length,
-      needsRewrite: false, pending: true, fallback: rest,
+      pending: true, fallback: rest,
     }
   }
   let held = hold()
@@ -94,7 +81,7 @@ export function transcript(markdown: string, original: readonly Segment[]) {
       const placed: Segment[] = []
       for (const text of texts) {
         const found = matching(text, original, matched)
-        const segment: Segment = { id: `h${sentences++}`, kind: 'prose', text, start: 0, end: 0, needsRewrite: false }
+        const segment: Segment = { id: `h${sentences++}`, kind: 'prose', text, start: 0, end: 0 }
         if (!found) {
           Object.assign(segment, provisional())
           loose.push(segment)
@@ -121,76 +108,4 @@ export function transcript(markdown: string, original: readonly Segment[]) {
       return { replaces, tail: last ? added : [...added, held], placed }
     },
   }
-}
-
-// ---- The request -------------------------------------------------------------
-
-const inFlight = new Set<AbortController>()
-
-export function cancelSimple() {
-  for (const controller of inFlight) controller.abort()
-  inFlight.clear()
-}
-
-/**
- * Gives the program a reading to wait on, then puts Haiku's sentences in it as
- * they arrive. Never rejects.
- */
-export async function deliverSimple($: EngineInterface, id: string, finishedAt: number, markdown: string) {
-  const original = toSegments(markdown)
-  const script = transcript(markdown, original)
-  await finished($, { id, finishedAt, segments: [script.held] })
-
-  const put = async (texts: string[], last: boolean) => {
-    const { replaces, tail, placed } = script.add(texts, last)
-    // Refused when any of the earlier ones is being read, and then only the
-    // pending one is replaced.
-    if (placed.length && (await replaceSegment($, id, [...placed, replaces], [...placed, ...tail])) !== false) return
-    await replaceSegment($, id, [replaces], tail)
-  }
-
-  const controller = new AbortController()
-  inFlight.add(controller)
-  let failure: string | null = null
-  let buffer = ''
-  try {
-    const maxTokens = Math.min(8000, Math.ceil(markdown.length / 2) + 800)
-    const stream = $.model.stream(
-      {
-        model: 'haiku',
-        system: SIMPLE_PROMPT,
-        prompt: `<reply>\n${markdown}\n</reply>`,
-        effort: 'low',
-        maxTokens,
-        timeoutMs: 60000,
-      },
-      { signal: controller.signal },
-    )
-    for await (const { text } of stream) {
-      buffer += text
-      // The last one may not be finished, so it waits for what follows.
-      const complete = toSegments(buffer).slice(0, -1)
-      if (complete.length) {
-        buffer = buffer.slice(complete[complete.length - 1]!.end)
-        await put(complete.map(sentence => sentence.text), false)
-      }
-    }
-    failure = requestProblem(await stream.result, maxTokens)
-  } catch {
-    failure = 'the request could not be made'
-  }
-  inFlight.delete(controller)
-  if (controller.signal.aborted) return
-
-  const ending = failure ? [] : toSegments(buffer).map(sentence => sentence.text)
-  if (ending.length) {
-    await put(ending, true)
-  } else {
-    // Cut short: the original is taken up where Haiku's words stopped.
-    failure ??= 'the answer was empty'
-    const rest = script.rest()
-    // With nothing left to read, the pending segment ends by itself.
-    if (rest.length) await replaceSegment($, id, [script.held], rest)
-  }
-  recordRewrites(1, failure ? [failure] : [])
 }
