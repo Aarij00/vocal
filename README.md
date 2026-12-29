@@ -1,18 +1,24 @@
-# Vocal
+<p align="center">
+  <img src="assets/banner.png" width="800" alt="Vocal for Claude Code. Hear Claude's replies, read aloud on your Mac.">
+</p>
 
-Press **Option+R** and hear Claude Code's last reply, read aloud on your Mac.
+<p align="center">
+  <img src="assets/demo.gif" width="700" alt="Speak is pressed under a reply. Each sentence is highlighted as it is read, and then the code change is explained in words.">
+</p>
 
-Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack traces are explained the way a colleague would tell you, so you can follow a reply with your eyes closed.
+Press **Option+R** and hear Claude Code's last reply, or turn on autospeak and hear every one. Ordinary sentences are read as Claude wrote them. Code, tables, diffs and stack traces are explained the way a colleague would tell you, so you can follow a reply with your eyes closed.
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 14 or later, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
-
-Paste this into Claude Code:
+Paste this into Claude Code in a terminal:
 
 ```
 Set up Vocal for me: https://github.com/Aarij00/vocal
 ```
+
+Claude checks your Mac, asks before it installs anything, and says when Vocal is ready.
+
+You need a Mac with Apple silicon and macOS 14 or later, Claude Code 2.1.358 or later in a terminal, and Apple's command line tools (`xcode-select --install`).
 
 ### Or do it yourself
 
@@ -32,16 +38,6 @@ This builds a small background program, starts it and downloads a natural voice 
 
 The Vocal row and the highlighting need fullscreen mode (`/tui fullscreen`). Classic mode has the shortcuts only.
 
-## Update
-
-Updates are not automatic. In a shell:
-
-```
-claude plugin update vocal@vocal
-```
-
-Then start a new session. If Vocal then says it needs setup, run `/vocal-setup`.
-
 ## Use
 
 | Keys | What they do |
@@ -53,11 +49,23 @@ Then start a new session. If Vocal then says it needs setup, run `/vocal-setup`.
 
 The `<` and `>` shortcuts are the comma and period keys, with or without Shift. The shortcuts work in any app. With several Claude Code tabs open, Option+R reads the one you are in, and each tab remembers where it was paused.
 
-Nothing is read until you ask for it, unless you turn autospeak on: after `/vocal-autospeak on`, this session reads each new reply aloud when it finishes, also while you are in another window. It is off in every new session, and `/vocal-autospeak off` stops it. A reply does not interrupt another session that is being read.
+Nothing is read until you ask for it, unless you turn on autospeak.
 
 A yellow **Vocal** row sits under the last reply, and under an older one while you point at it. Press `⏵ Speak` to hear that reply; while it is read the row holds the player controls, each showing its name and shortcut when you point at it, and the sentence being read is highlighted.
 
+### Autospeak
+
+`/vocal-autospeak on` reads each new reply aloud as soon as it is finished, also while you are in another window. It counts for the session you type it in, until you close that session or type `/vocal-autospeak off`. It never talks over another session that is being read.
+
+### Settings
+
 You can change the shortcuts and the starting speed with `/plugin`, in the settings of Vocal. `/vocal-check` shows what is working and what is missing.
+
+## What you hear
+
+<p align="center">
+  <img src="assets/code-and-speech.png" width="700" alt="On screen: a code change from 20 to 10 times 60 times 1000. Vocal says: The change is one line: the refresh interval goes from 20 minutes down to 10 minutes.">
+</p>
 
 ## How it works
 
@@ -85,6 +93,16 @@ After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claud
 - English only.
 - Only Claude Code in a terminal on this Mac. The desktop app, VS Code panel and remote sessions are not supported.
 - In tmux, turn on `focus-events` so that the right tab is read.
+
+## Update
+
+Updates are not automatic. In a shell:
+
+```
+claude plugin update vocal@vocal
+```
+
+Then start a new session. If Vocal then says it needs setup, run `/vocal-setup`.
 
 ## Uninstall
 
