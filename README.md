@@ -88,12 +88,16 @@ After 10 idle minutes the voice is unloaded, and 30 minutes after the last Claud
 
 ## Uninstall
 
+Close your Claude Code sessions. Then, in a shell:
+
 ```
-/plugin uninstall vocal
-rm -rf ~/.claude/plugins/data/vocal-* ~/.vocal
+claude plugin uninstall vocal@vocal
+claude plugin marketplace remove vocal
+rm -rf ~/.claude/plugins/data/vocal-vocal ~/.claude/plugins/cache/vocal ~/.vocal
+pkill -x vocal
 ```
 
-The background program stops within 30 minutes, or at once with `pkill -x vocal`.
+The last line stops the background program, if it is still running.
 
 ## Credits
 
@@ -108,25 +112,37 @@ The background program stops within 30 minutes, or at once with `pkill -x vocal`
 Follow these steps when someone asks you to set up Vocal.
 
 1. Check that your shell runs on the user's own Mac. In a remote or cloud session, or on another system, stop and say that Vocal cannot be set up from there.
-2. Tell the user what will be installed: the plugin, a small background program built on this Mac, and a voice of about 220 MB, all of it in the plugin's own data folder. Get one yes before installing.
+2. Tell the user what will be installed: the plugin, a small background program built on this Mac, and a voice of about 220 MB. It all goes under `~/.claude/plugins`, except a `vocal` entry in Claude Code's settings and a small `~/.vocal` folder. Get one yes before installing.
 3. Install the plugin:
 
    ```
    claude plugin install vocal --marketplace Aarij00/vocal
    ```
 
-4. Check the Mac. This changes nothing:
+   If it says Vocal is already installed, update it:
 
    ```
-   /bin/bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/vocal/plugin/setup.sh" check
+   claude plugin update vocal@vocal
    ```
 
-5. If Apple's command line tools are missing, ask the user before you run `xcode-select --install`. It opens a macOS window. Wait until the user says it has finished, then check again. If anything else is missing, stop and tell the user.
-6. Set up. It takes about two minutes, so give it a 10 minute timeout or run it in the background:
+4. Find the installed copy. In the output of this command, take `installPath` of the entry whose `id` is `vocal@vocal`, and use it in place of `INSTALL_PATH` below:
 
    ```
-   /bin/bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/marketplaces/vocal/plugin/setup.sh"
+   claude plugin list --json
+   ```
+
+5. Check the Mac. This changes nothing:
+
+   ```
+   /bin/bash "INSTALL_PATH/setup.sh" check
+   ```
+
+6. If Apple's command line tools are missing, ask the user before you run `xcode-select --install`. It opens a macOS window. Wait until the user says it has finished, then check again. If anything else is missing, stop and tell the user.
+7. Set up. It takes about two minutes, so give it a 10 minute timeout or run it in the background:
+
+   ```
+   /bin/bash "INSTALL_PATH/setup.sh"
    ```
 
    If it prints a line that starts with `error:`, tell the user what it says. Running it again is safe.
-7. Tell the user to open a new session or type `/reload-plugins`, that Option+R reads the last reply, and that `/tui fullscreen` shows the Vocal row.
+8. Tell the user to open a new session or type `/reload-plugins`, that Option+R reads the last reply, and that `/tui fullscreen` shows the Vocal row.
