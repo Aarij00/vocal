@@ -47,7 +47,7 @@ async function press($: $, command: string) {
   }
 }
 
-/** Space before the first item, and between two. */
+/** The columns the engine leaves left of this site, and between two items. */
 const INDENT = 2
 const GAP = 3
 
@@ -82,7 +82,7 @@ export function registerBar(on: On) {
     return (
       <Box flexDirection="column">
         {line}
-        <Box flexDirection="row" paddingLeft={INDENT} columnGap={GAP} height={1} overflow="hidden">
+        <Box flexDirection="row" columnGap={GAP} height={1} overflow="hidden">
           {fitting.map(({ command, symbol, keys }) => (
             <Box flexShrink={0}>
               {command ? (

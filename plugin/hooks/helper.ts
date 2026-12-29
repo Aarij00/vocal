@@ -434,24 +434,47 @@ async function hasTools($: $) {
   }
 }
 
-/** How long setup stays to see the voice arrive. */
+/** How long setup follows the voice before it stops waiting. */
 const VOICE_WAIT = 600000
+/** Raised by each setup, so that only the latest one reports on the voice. */
+let followed = 0
 
 /** One line by the prompt that setup keeps up to date; no text takes it away. A line may stay a minute. */
 function progress($: $, text?: string) {
   $.ui.toast(text && `Speak It: ${text}`, { place: 'bar', key: 'setup', timeoutMs: 60000 })
 }
 
-/** Builds, installs and starts the program, and waits for the voice. Answers in a sentence or two. */
-export async function setup($: $): Promise<string> {
-  try {
-    return await install($)
-  } finally {
-    progress($)
-  }
+/** What setup says about how it ended. */
+function outcome({ state, detail }: Status['voice'], keys: Status['keys']) {
+  const press = `press ${shortcut(keys.toggle)} to hear the last reply.`
+  if (state === 'ready') return `Speak It is ready: ${press}`
+  const works = `Speak It works with your Mac's own voice: ${press}`
+  if (state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
+  return `${works} The better voice could not be set up: ${detail.replace(/\.$/, '')}. Run /speak-setup again to retry.`
 }
 
-async function install($: $): Promise<string> {
+/**
+ * Shows the steps of the voice until it is ready or has failed, then says so in
+ * the transcript. Not part of the command: a command that waits holds back
+ * every message typed meanwhile, and a download can take minutes.
+ */
+async function followVoice($: $, voice: Status['voice'], keys: Status['keys']) {
+  const mine = ++followed
+  const enough = (await $.clock.now()) + VOICE_WAIT
+  const isCurrent = () => mine === followed && !ended
+  while (isCurrent() && voice.state === 'installing' && (await $.clock.now()) < enough) {
+    progress($, voice.detail)
+    await $.clock.sleep(2000)
+    // A program that stopped is started again by the connection, and asked again.
+    voice = await post($, '/status').then(answer => (answer.body as Status).voice, () => voice)
+  }
+  if (!isCurrent()) return
+  progress($)
+  void $.ui.log(outcome(voice, keys))
+}
+
+/** Builds, installs and starts the program. Answers in a sentence or two. */
+export async function setup($: $): Promise<string> {
   if (!(await hasTools($))) {
     return "Apple's developer tools are needed and are not installed. Run `xcode-select --install` in a terminal, then run /speak-setup again. Nothing was changed."
   }
@@ -462,6 +485,7 @@ async function install($: $): Promise<string> {
   ]
   progress($, 'Building. This takes about a minute.')
   const built = await $.process.run(build, { timeoutMs: 600000 })
+  progress($)
   if (built.exitCode !== 0) {
     const errors = `${built.stdout}\n${built.stderr}`.split('\n').filter(line => line.includes('error:'))
     return `Speak It did not build. ${errors[0]?.slice(0, 300) ?? 'Run `swift build` in the plugin\'s helper folder to see why.'}`
@@ -485,20 +509,13 @@ async function install($: $): Promise<string> {
   told.clear()
   await start($)
   try {
-    let { keys, voice } = await status($)
-    const enough = (await $.clock.now()) + VOICE_WAIT
-    while (voice.state === 'installing' && (await $.clock.now()) < enough) {
-      progress($, voice.detail)
-      // Waited for in a process: a hook may run for ten seconds, which its own
-      // timers count toward and a process it waits for does not.
-      await $.process.run(['/bin/sleep', '2'])
-      voice = ((await post($, '/status')).body as Status).voice
-    }
-    const press = `press ${shortcut(keys.toggle)} to hear the last reply.`
-    if (voice.state === 'ready') return `Speak It is ready: ${press}`
-    const works = `Speak It works with your Mac's own voice: ${press}`
-    if (voice.state === 'installing') return `${works} The better voice is still downloading and will be used once it is there.`
-    return `${works} The better voice could not be set up: ${voice.detail.replace(/\.$/, '')}. Run /speak-setup again to retry.`
+    const { keys, voice } = await status($)
+    if (voice.state !== 'installing') return outcome(voice, keys)
+    void followVoice($, voice, keys).catch(() => {})
+    return (
+      `Setting up the better voice. Keep working: a message here says when it is ready. ` +
+      `Until then, press ${shortcut(keys.toggle)} to hear the last reply in your Mac's own voice.`
+    )
   } catch {
     return 'Speak It is installed but the program is not answering. Run /speak-check to see why.'
   }

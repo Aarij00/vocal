@@ -20,7 +20,7 @@ Then, once:
 /speak-setup
 ```
 
-This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). It shows its progress and finishes when the voice is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/speak-setup` again to retry.
+This builds a small background program, which takes about a minute, starts it and downloads a natural voice (about 220 MB). You can keep working while the voice downloads: a line by the prompt shows its progress, and a message says when it is ready. Until then, replies are read in your Mac's own voice. If the voice cannot be set up, it says why; run `/speak-setup` again to retry.
 
 ## Use
 

@@ -29,8 +29,6 @@ export function world(on: any, options: { built?: boolean; version?: number; the
     model: { fails: { reason: 'empty-reply' } } as { text?: string; fails?: Record<string, unknown>; hangs?: boolean },
     toasts: [] as string[],
     voice: { name: 'Samantha', state: 'installing', detail: '' },
-    /** Run while setup waits for the voice, before the time it waits has passed. */
-    onWait: () => {},
     /** What the plugin keeps between sessions. */
     store: {} as Record<string, unknown>,
     /** What the program says to a replacement. */
@@ -82,14 +80,9 @@ export function world(on: any, options: { built?: boolean; version?: number; the
   })
   on('store.get', (_: any, e: any) => done(state.store[e.key]))
   on('store.set', (_: any, e: any) => ((state.store[e.key] = e.value), done(undefined)))
-  on('process.run', async (_: any, e: any) => {
+  on('process.run', (_: any, e: any) => {
     const argv: string[] = e.argv
     state.runs.push(argv)
-    if (argv[0] === '/bin/sleep') {
-      state.onWait()
-      await clock.advance(Number(argv[1]) * 1000)
-      return ran(0)
-    }
     if (argv[0] === '/usr/bin/xcode-select') return ran(state.tools ? 0 : 2)
     if (argv[1] === '--start') {
       if (!state.running) state.running = PROGRAM
