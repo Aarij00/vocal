@@ -11,7 +11,7 @@ import Testing
         output = try EngineOutput(muted: false, offline: true)
     }
 
-    let rate = Int(MacVoice.defaultSampleRate)
+    let rate = Int(voiceSampleRate)
 
     func tone(_ seconds: Double, level: Float) -> [Float] {
         (0..<Int(seconds * Double(rate))).map { level * sin(Float($0) * 0.1) }
@@ -118,7 +118,8 @@ import Testing
 /// One second of tone for any text, delivered at once.
 @MainActor
 final class FakeToneVoice: Voice {
-    let sampleRate = MacVoice.defaultSampleRate
+    let sampleRate = voiceSampleRate
+    let name = "tone"
 
     func synthesize(
         _ text: String,

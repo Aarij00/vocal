@@ -1,6 +1,6 @@
 import Testing
 @testable import SpeakCore
-@testable import speak_helper
+@testable import speak_it
 
 @MainActor
 @Suite struct KeyComboTests {
@@ -81,13 +81,5 @@ import Testing
         #expect(controls.setKeys(["stop": "f9"]).isEmpty)
         #expect(registry.active == Set(Command.allCases))
         #expect(registry.combos[.stop] == "F9")
-    }
-
-    @Test func aVoiceThatDoesNotExistIsRefused() {
-        let voice = MacVoice()
-        #expect(!voice.select("No Such Voice"))
-        #expect(voice.select("Samantha"))
-        #expect(voice.voiceName == "Samantha")
-        #expect(voice.select(""))
     }
 }

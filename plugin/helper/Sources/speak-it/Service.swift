@@ -4,7 +4,7 @@ import SpeakCore
 /// Raised whenever the plugin and the program can no longer talk to each other,
 /// or the program changed in a way users need. `PROGRAM` in hooks/helper.ts has
 /// to be the same number.
-let programVersion = 4
+let programVersion = 5
 
 /// What the plugin sends. Fields a route does not use are left out.
 struct Message: Decodable {
@@ -50,9 +50,17 @@ struct Message: Decodable {
 }
 
 struct Settings: Decodable, Equatable {
-    var voice: String?
     var speed: Double?
     var keys: [String: String]?
+}
+
+/// The voice that reads, and where Kokoro stands.
+struct VoiceStatus {
+    var name: String
+    /// "ready", "installing", "missing" or "failed".
+    var state: String
+    /// In plain words: what is being downloaded, or why it failed.
+    var detail = ""
 }
 
 /// Answers the plugin's requests.
@@ -61,8 +69,8 @@ final class Service {
     private let player: Player
     let sessions: Sessions
     private(set) var controls: Controls!
-    private let selectVoice: (String) -> Bool
-    private let voiceName: () -> String
+    private let voice: () -> VoiceStatus
+    private let activity: () -> Void
     private let testControl: Bool
     private let watchHold: Double
     private let idleLimit: Double
@@ -94,8 +102,8 @@ final class Service {
     init(
         player: Player,
         shortcuts: ShortcutRegistry,
-        selectVoice: @escaping (String) -> Bool,
-        voiceName: @escaping () -> String,
+        voice: @escaping () -> VoiceStatus,
+        activity: @escaping () -> Void = {},
         alert: @escaping () -> Void,
         testControl: Bool,
         grace: Double = 5,
@@ -105,8 +113,8 @@ final class Service {
         quit: @escaping () -> Void
     ) {
         self.player = player
-        self.selectVoice = selectVoice
-        self.voiceName = voiceName
+        self.voice = voice
+        self.activity = activity
         self.testControl = testControl
         self.watchHold = watchHold
         self.idleLimit = idleLimit
@@ -146,6 +154,7 @@ final class Service {
 
     /// A shortcut was pressed.
     func press(_ command: Command) {
+        activity()
         controls.handle(command, focused: sessions.focused)
     }
 
@@ -153,6 +162,7 @@ final class Service {
     /// watches that have been held long enough, and exits when idle.
     func tick() {
         sessions.expire()
+        if player.playing != nil { activity() }
         let time = now()
         for watcher in watchers where time >= watcher.until { answer(watcher) }
         if !sessions.isEmpty {
@@ -215,14 +225,15 @@ final class Service {
     }
 
     private var status: [String: Any] {
-        [
+        let voice = voice()
+        return [
             "version": programVersion,
             "instance": instance,
             "problems": problems,
             "keys": Dictionary(uniqueKeysWithValues: Command.allCases.map {
                 ($0.name, controls.keys[$0]?.description ?? "none")
             }),
-            "voice": voiceName(),
+            "voice": ["name": voice.name, "state": voice.state, "detail": voice.detail],
             "speed": Double(player.rate),
             "sessions": sessions.ids.count,
         ]
@@ -230,10 +241,7 @@ final class Service {
 
     private func apply(_ settings: Settings) {
         guard settings != applied else { return }
-        var found = controls.setKeys(settings.keys ?? [:])
-        if !selectVoice(settings.voice ?? "") {
-            found.append("There is no voice called \"\(settings.voice ?? "")\", so the system voice is used.")
-        }
+        let found = controls.setKeys(settings.keys ?? [:])
         // Only a changed setting moves the speed, so one set by shortcut stays.
         if let speed = settings.speed, speed != applied?.speed { player.setRate(Float(speed)) }
         applied = settings
@@ -272,6 +280,7 @@ final class Service {
             exchange.respond(409, encode(["version": programVersion]))
             return
         }
+        if exchange.path != "/watch" { activity() }
         if exchange.path == "/hello" {
             sessions.add(id)
             if let settings = message.settings { apply(settings) }
@@ -315,6 +324,15 @@ final class Service {
             )
             ok(["known": true, "replaced": replaced])
             return
+        case "/play":
+            guard let reply = message.reply?.reply else { break }
+            if player.state(of: id) != .idle, sessions.readingReply(id) == reply.id {
+                controls.handle(.toggle, focused: id)
+            } else {
+                heard[id] = nil
+                sessions.willRead(reply.id, in: id)
+                controls.play(reply.segments, for: id)
+            }
         case "/forget":
             sessions.forgetReply(of: id)
         case "/bye":
@@ -353,6 +371,8 @@ final class Service {
                 entry["segment"] = position.segment
                 entry["offset"] = position.offset
             }
+            entry["text"] = player.segment(of: id)?.text
+            entry["voice"] = player.voiceName(of: id)
             all.append(entry)
         }
         return [
@@ -360,6 +380,7 @@ final class Service {
             "playing": player.playing ?? "",
             "alerts": alerts,
             "speed": Double(player.rate),
+            "gaps": player.gaps,
             "sessions": all,
         ]
     }

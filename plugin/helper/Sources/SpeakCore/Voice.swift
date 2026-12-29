@@ -36,10 +36,15 @@ extension [Segment] {
     }
 }
 
+/// The rate of all audio in the program: Kokoro's own.
+public let voiceSampleRate: Double = 24_000
+
 /// Turns text into mono audio samples.
 @MainActor
 public protocol Voice: AnyObject {
     var sampleRate: Double { get }
+    /// The voice that made the latest samples.
+    var name: String { get }
 
     /// Starting a synthesis ends any earlier one. `onSamples` is called as audio
     /// is produced, then `onFinish` once. A caller that has moved on must ignore

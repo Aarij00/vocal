@@ -1,19 +1,21 @@
 """Turns text into speech with Kokoro, as a process that stays loaded.
 
 Requests are JSON lines on stdin:
-    {"id": 1, "text": "...", "voice": "af_heart"}
+    {"id": 1, "text": "..."}
     {"cancel": 1}
 A new request ends any earlier one. The process exits when stdin closes.
 
 stdout carries one JSON line per message. A line with "samples" is followed by
-that many little-endian float32 mono samples:
+that many little-endian float32 mono samples, and "rest" is the part of the text
+they and the ones before them do not cover:
     {"ready": true, "rate": 24000}
-    {"id": 1, "samples": 48000}
-    {"id": 1, "done": true}
+    {"id": 1, "samples": 48000, "rest": "..."}
+    {"id": 1, "done": true}          also the answer to a cancelled request
     {"id": 1, "error": "..."}
+
+The model and voices are in models/ next to this file.
 """
 
-import argparse
 import json
 import os
 import queue
@@ -25,8 +27,14 @@ import numpy as np
 import onnxruntime as rt
 from kokoro_onnx import SAMPLE_RATE, Kokoro
 
-# A mark only ends a piece when a space follows it, so "1:00", "$1,249.99" and
-# "client.ts" stay whole.
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+MODEL = os.path.join(FOLDER, "models", "kokoro-v1.0.int8.onnx")
+VOICES = os.path.join(FOLDER, "models", "voices-v1.0.bin")
+VOICE = "af_heart"
+THREADS = 4
+
+# A mark only ends a piece when a space follows it, so "1:00" and "client.ts"
+# stay whole.
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 CLAUSE_END = re.compile(r"(?<=[,;:])\s+")
 SENTENCE_PAUSE = 0.25
@@ -35,41 +43,6 @@ CLAUSE_PAUSE = 0.1
 MAX_WORDS = 30
 # A first piece shorter than this sounds clipped on its own.
 MIN_FIRST_WORDS = 3
-
-
-def _money(match):
-    dollars, cents = match[1].replace(",", ""), match[2]
-    words = f"{dollars} dollar" + ("" if dollars == "1" else "s")
-    if cents and cents != "00":
-        words += f" and {int(cents)} cent" + ("" if int(cents) == 1 else "s")
-    return words
-
-
-def _time(match):
-    hour, minute = match[1], match[2]
-    if minute == "00":
-        return hour if match[3] else f"{hour} o'clock"
-    return f"{hour} {'oh ' + minute[1] if minute[0] == '0' else minute}"
-
-
-def normalize(text):
-    """Writes out what Kokoro's espeak front end reads wrongly."""
-    # A magnitude after the amount ("$5 million") is left alone.
-    text = re.sub(
-        r"\$(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d\d))?(?![\d,]*\d|\.\d|[KMBkmb]\b| (?:thousand|million|billion))",
-        _money,
-        text,
-    )
-    text = re.sub(r"\b([01]?\d|2[0-3]):([0-5]\d)\b(?!:)(?=(\s*[AaPp]\.?[Mm]\b)?)", _time, text)
-    text = re.sub(
-        r"\bv(\d+(?:\.\d+)+)\b", lambda m: "version " + m[1].replace(".", " point "), text
-    )
-    # A file name: "client.ts" is "client dot T S".
-    return re.sub(
-        r"\b(\w+)\.(ts|tsx|js|jsx|py|md|sh|rs|go|yml)\b",
-        lambda m: f"{m[1]} dot {' '.join(m[2].upper())}",
-        text,
-    )
 
 
 def shorten(part, pause):
@@ -83,11 +56,12 @@ def shorten(part, pause):
     return shorten(head, CLAUSE_PAUSE) + shorten(tail, pause)
 
 
-def pieces(text, split_first):
+def pieces(text):
     """The parts to generate one after another, each with the silence after it."""
     # A part with no letter or digit has nothing to say and the model rejects it.
     parts = [(s, SENTENCE_PAUSE) for s in SENTENCE_END.split(text.strip()) if any(c.isalnum() for c in s)]
-    if split_first and parts:
+    # The first clause on its own, so that sound starts sooner.
+    if parts:
         first = parts[0][0]
         for mark in CLAUSE_END.finditer(first):
             head, tail = first[: mark.start()], first[mark.end() :]
@@ -97,31 +71,48 @@ def pieces(text, split_first):
     return [piece for part in parts for piece in shorten(*part)]
 
 
-def load(model, voices, threads):
+class Session:
+    """The model's session, run with the options of the request being made, so
+    that cancelling a request also stops the inference it is in."""
+
+    def __init__(self, session):
+        self.session, self.options = session, None
+
+    def run(self, outputs, inputs):
+        return self.session.run(outputs, inputs, self.options)
+
+    def __getattr__(self, name):
+        return getattr(self.session, name)
+
+
+def load():
     options = rt.SessionOptions()
-    options.intra_op_num_threads = threads
+    options.intra_op_num_threads = THREADS
     # Idle threads would otherwise busy-wait between requests.
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     # The arena keeps the memory of the longest sentence so far for good.
     options.enable_cpu_mem_arena = False
-    provider = os.environ.get("ONNX_PROVIDER", "CPUExecutionProvider")
-    session = rt.InferenceSession(model, options, providers=[provider])
-    return Kokoro.from_session(session, voices)
+    # A cancelled inference would otherwise be logged as an error.
+    options.log_severity_level = 4
+    session = Session(rt.InferenceSession(MODEL, options, providers=["CPUExecutionProvider"]))
+    return session, Kokoro.from_session(session, VOICES)
 
 
-def read_requests(requests, latest):
+def read_requests(requests):
+    """Reads on its own thread, so that a cancel is seen during an inference."""
+    ident = options = None
     for line in sys.stdin:
         try:
             message = json.loads(line)
-            if "cancel" in message:
-                if latest[0] == message["cancel"]:
-                    latest[0] = None
-                continue
-            latest[0] = message["id"]
-            requests.put(message)
+            if options and ("id" in message or message["cancel"] == ident):
+                options.terminate = True
+            if "id" in message:
+                ident, options = message["id"], rt.RunOptions()
+                requests.put((ident, message["text"], options))
         except (ValueError, KeyError, TypeError):
             print("ignored a request that could not be read", file=sys.stderr)
-    latest[0] = None
+    if options:
+        options.terminate = True
     requests.put(None)
 
 
@@ -135,43 +126,39 @@ def main():
     # after each sentence. The setting is only read when a process starts.
     if os.environ.get("MallocLargeCache") != "0":
         os.environ["MallocLargeCache"] = "0"
-        os.execv(sys.executable, [sys.executable, *sys.argv])
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--voices", required=True)
-    parser.add_argument("--threads", type=int, default=4)
-    parser.add_argument("--no-split-first", action="store_true")
-    args = parser.parse_args()
+        os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
     # Keep stdout for the protocol; anything a library prints goes to stderr.
     out = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
 
-    kokoro = load(args.model, args.voices, args.threads)
+    # Started before loading, so that stdin closing is never missed.
+    requests = queue.Queue()
+    threading.Thread(target=read_requests, args=(requests,), daemon=True).start()
+
+    session, kokoro = load()
     # The first generation is slower than the rest, so spend it here.
-    kokoro.create("Ready.", voice="af_heart")
+    kokoro.create("Ready.", voice=VOICE)
     send(out, {"ready": True, "rate": SAMPLE_RATE})
 
-    requests, latest = queue.Queue(), [None]
-    threading.Thread(target=read_requests, args=(requests, latest), daemon=True).start()
     while (request := requests.get()) is not None:
-        ident = request["id"]
+        ident, text, session.options = request
         try:
-            voice = request.get("voice", "af_heart")
-            lang = "en-gb" if voice.startswith("b") else "en-us"
-            for text, pause in pieces(normalize(request["text"]), not args.no_split_first):
-                if latest[0] != ident:
+            parts = pieces(text)
+            for index, (part, pause) in enumerate(parts):
+                if session.options.terminate:
                     break
-                audio, _ = kokoro.create(text, voice=voice, lang=lang)
+                audio, _ = kokoro.create(part, voice=VOICE, lang="en-us")
                 silence = np.zeros(int(pause * SAMPLE_RATE), dtype=np.float32)
                 audio = np.concatenate([audio.astype(np.float32), silence])
-                if latest[0] == ident:
-                    send(out, {"id": ident, "samples": len(audio)}, audio.astype("<f4").tobytes())
-            else:
-                send(out, {"id": ident, "done": True})
+                if not session.options.terminate:
+                    rest = " ".join(p for p, _ in parts[index + 1 :])
+                    send(out, {"id": ident, "samples": len(audio), "rest": rest}, audio.astype("<f4").tobytes())
         except Exception as error:  # One bad text must not end the process.
-            send(out, {"id": ident, "error": f"{type(error).__name__}: {error}"})
+            if not session.options.terminate:
+                send(out, {"id": ident, "error": f"{type(error).__name__}: {error}"})
+                continue
+        send(out, {"id": ident, "done": True})
 
 
 if __name__ == "__main__":

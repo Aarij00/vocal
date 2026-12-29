@@ -13,6 +13,7 @@ final class FakeVoice: Voice {
     }
 
     let sampleRate = fakeRate
+    let name = "fake"
     var requests: [Request] = []
     var pending: Request?
     var silent = false

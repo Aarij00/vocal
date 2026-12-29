@@ -1,7 +1,7 @@
 import AppKit
 import Testing
 @testable import SpeakCore
-@testable import speak_helper
+@testable import speak_it
 
 @MainActor
 @Suite struct LabelOutcomeTests {

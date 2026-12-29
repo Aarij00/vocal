@@ -1,7 +1,7 @@
 import Carbon.HIToolbox
 import Testing
 @testable import SpeakCore
-@testable import speak_helper
+@testable import speak_it
 
 @MainActor
 final class FakeRegistry: ShortcutRegistry {
@@ -176,21 +176,5 @@ final class FakeRegistry: ShortcutRegistry {
         }
         #expect(pressed == Command.allCases)
         withExtendedLifetime(shortcuts) {}
-    }
-}
-
-@Suite struct SentenceSplitterTests {
-    @Test func splitsSentencesAndLinesWithMatchingPositions() {
-        let text = "Done. I bumped it to v2.14.0 today.\n\n- First item\n- Second item\n"
-        let result = SentenceSplitter.segments(in: text)
-        #expect(result.map(\.text) == ["Done.", "I bumped it to v2.14.0 today.", "- First item", "- Second item"])
-        for segment in result {
-            let range = segment.start..<segment.end
-            #expect(String(decoding: Array(text.utf16)[range], as: UTF16.self) == segment.text)
-        }
-    }
-
-    @Test func anEmptyTextGivesNothing() {
-        #expect(SentenceSplitter.segments(in: "  \n\n---\n").isEmpty)
     }
 }

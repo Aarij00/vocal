@@ -1,7 +1,7 @@
 import Foundation
 import SpeakCore
 import Testing
-@testable import speak_helper
+@testable import speak_it
 
 /// Sends one request on its own thread and keeps the socket, so a test can
 /// drop it the way a killed program would.
@@ -50,7 +50,7 @@ final class Fixture {
     let clock = Clock()
     let folder = "/tmp/speak-test-\(UUID().uuidString.prefix(8))"
     var quits = 0
-    var voices: [String] = []
+    var activity = 0
     var service: Service!
     var server: Server!
 
@@ -60,8 +60,8 @@ final class Fixture {
         try RunFolder.prepare(folder)
         service = Service(
             player: h.player, shortcuts: registry,
-            selectVoice: { [unowned self] in voices.append($0); return $0 != "nope" },
-            voiceName: { "test" }, alert: {}, testControl: testControl,
+            voice: { VoiceStatus(name: "test", state: "ready") },
+            activity: { [unowned self] in activity += 1 }, alert: {}, testControl: testControl,
             idleLimit: 1800, now: { [unowned self] in clock.time },
             quit: { [unowned self] in quits += 1 }
         )
@@ -353,11 +353,11 @@ final class Fixture {
 
     @Test func settingsAreAppliedAndProblemsNamed() async throws {
         let f = try Fixture()
-        let settings: [String: Any] = ["voice": "nope", "speed": 1.5, "keys": ["toggle": "f5", "stop": "zzz"]]
+        let settings: [String: Any] = ["speed": 1.5, "keys": ["toggle": "f5", "stop": "zzz"]]
         let hello = await f.post("/hello", ["session": "a", "settings": settings])
         let problems = hello?.body["problems"] as! [String]
-        #expect(problems.count == 2)
-        #expect(problems[0].contains("zzz") && problems[1].contains("nope"))
+        #expect(problems.count == 1)
+        #expect(problems[0].contains("zzz"))
         #expect((hello?.body["keys"] as! [String: String])["toggle"] == "F5")
         #expect(f.h.player.rate == 1.5)
         // The same settings again leave a speed set by shortcut alone.
